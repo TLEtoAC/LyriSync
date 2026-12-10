@@ -7,7 +7,7 @@ Tests:
   - `karaoke --help` exits 0 and contains expected subcommand names.
   - `karaoke version` prints the version string.
   - `karaoke licenses` prints a table (no crash).
-  - `karaoke media` exits 2 with a Phase-not-implemented message (stub).
+  - `karaoke media` rejects missing input.
   - `karaoke run` exits 2 with a Phase-not-implemented message (stub).
   - `karaoke check` exits 0 when jobs_dir is writable.
 
@@ -70,12 +70,11 @@ class TestCliLicenses:
 class TestCliStubs:
     """Stub commands should exit with code 2 and a helpful message."""
 
-    def test_media_stub_exits_2(self, tmp_path: Path) -> None:
-        fake_audio = tmp_path / "song.mp3"
-        fake_audio.touch()
-        result = runner.invoke(app, ["media", str(fake_audio)])
-        assert result.exit_code == 2
-        assert "Phase 1" in result.output
+    def test_media_rejects_missing_file(self, tmp_path: Path) -> None:
+        result = runner.invoke(app, ["media", str(tmp_path / "missing.mp3")])
+
+        assert result.exit_code == 1
+        assert "Could not open" in result.output
 
     def test_run_stub_exits_2(self, tmp_path: Path) -> None:
         fake_audio = tmp_path / "song.mp3"

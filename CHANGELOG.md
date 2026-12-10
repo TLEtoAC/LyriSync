@@ -8,6 +8,12 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 1 | 2026-12-11] — Media and Job Storage
+
+- `karaoke media` validates a local media file and extracts the first audio track into 44.1 kHz stereo PCM WAV.
+- The extractor bounds probe and decode time and verifies the decoded duration before publishing the WAV.
+- The job store publishes state and artifacts through temporary files and atomic replacement.
+
 ## [Phase 0 | 2026-11-29] — Scaffold, Tooling, Documentation Skeleton
 
 **Lead:** Packaging & Config Engineer + Architect (ADRs)

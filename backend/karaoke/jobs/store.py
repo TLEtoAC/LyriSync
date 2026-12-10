@@ -1,40 +1,76 @@
-"""
-karaoke/jobs/store.py
----------------------
-Job directory layout and atomic state.json management.
-
-Responsibilities (Phase 1 will fill the implementation):
-  - Create and manage per-job directories under settings.jobs_dir.
-  - Write state.json atomically via write-then-rename (os.replace).
-  - Read state.json with locking so the API and worker agree on state.
-
-This is a STUB in Phase 0.
-
-DESIGN NOTE (see DECISIONS.md § Filesystem job store):
-  We deliberately avoid a database in V1.  Each job is a directory named
-  by its UUID.  state.json is the single source of truth.  Atomic writes
-  (write to a .tmp file, then os.replace) prevent corrupt half-written JSON.
-
-TODO(Phase 1): implement.
-"""
+"""Filesystem-backed job state and atomic artifact publication."""
 
 from __future__ import annotations
 
+import json
+import os
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+from karaoke.config import get_settings
+from karaoke.domain.types import JobStatus
+from karaoke.errors import JobNotFoundError
+
+
+@contextmanager
+def atomic_output(destination: Path) -> Iterator[Path]:
+    """Publish the completed file on the same filesystem in a single rename."""
+    fd, name = tempfile.mkstemp(
+        dir=destination.parent, prefix=f".{destination.stem}-", suffix=destination.suffix
+    )
+    os.close(fd)
+    temporary = Path(name)
+    try:
+        yield temporary
+        with temporary.open("rb") as stream:
+            os.fsync(stream.fileno())
+        temporary.replace(destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def write_json(path: Path, data: Any) -> None:
+    with atomic_output(path) as temporary:
+        temporary.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+
+
+def job_path(job_id: UUID) -> Path:
+    return get_settings().jobs_dir.resolve() / str(job_id)
+
 
 def create_job_dir(job_id: UUID) -> Path:
-    """Create the directory for a new job and write an initial state.json."""
-    raise NotImplementedError("TODO(Phase 1): create_job_dir")
+    """Create an isolated workspace and publish its initial state."""
+    folder = job_path(job_id)
+    folder.mkdir(mode=0o700, parents=True)
+    try:
+        write_state(
+            job_id,
+            {"job_id": str(job_id), "status": JobStatus.PENDING.value, "stages_completed": []},
+        )
+    except BaseException:
+        folder.rmdir()
+        raise
+    return folder
 
 
 def read_state(job_id: UUID) -> dict[str, Any]:
-    """Read and return state.json for `job_id`. Raises JobNotFoundError if missing."""
-    raise NotImplementedError("TODO(Phase 1): read_state")
+    """Read the last complete state snapshot."""
+    try:
+        data = json.loads((job_path(job_id) / "state.json").read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise JobNotFoundError(str(job_id)) from exc
+    if not isinstance(data, dict):
+        raise ValueError("Invalid job state: expected an object.")
+    return data
 
 
 def write_state(job_id: UUID, state: dict[str, Any]) -> None:
-    """Atomically write `state` as state.json for `job_id`."""
-    raise NotImplementedError("TODO(Phase 1): write_state")
+    """Replace the entire state snapshot atomically."""
+    write_json(job_path(job_id) / "state.json", state)

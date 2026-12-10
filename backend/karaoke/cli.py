@@ -31,6 +31,7 @@ DO NOT:
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 
 import typer
 from rich.console import Console
@@ -38,8 +39,11 @@ from rich.table import Table
 
 from karaoke import __version__
 from karaoke.config import get_settings
-from karaoke.domain.types import Language
+from karaoke.domain.types import JobStatus, Language
+from karaoke.errors import MediaError, Stage
+from karaoke.jobs.store import create_job_dir, read_state, write_state
 from karaoke.models_registry import list_models, write_license_manifest
+from karaoke.stages.media import extract_audio, validate_media
 
 # ---------------------------------------------------------------------------
 # App and console setup
@@ -115,7 +119,7 @@ def licenses(
 
 
 # ---------------------------------------------------------------------------
-# karaoke media  (Phase 1 — stub until then)
+# karaoke media
 # ---------------------------------------------------------------------------
 
 
@@ -123,14 +127,35 @@ def licenses(
 def media(
     audio: Path = typer.Argument(..., help="Path to audio or video file."),
 ) -> None:
-    """
-    Run the media stage only: validate, extract, and normalize audio.
+    """Validate media and extract its first audio track into a job's WAV file."""
+    settings = get_settings()
+    job_id = uuid4()
+    try:
+        source = validate_media(audio, settings)
+        folder = create_job_dir(job_id)
+        state = read_state(job_id)
+    except (MediaError, OSError) as exc:
+        err_console.print(str(exc), markup=False)
+        raise typer.Exit(1) from exc
 
-    Produces audio.wav in the job directory and updates state.json.
+    output = folder / "audio.wav"
+    try:
+        duration = extract_audio(source, output, settings)
+    except MediaError as exc:
+        state.update(status=JobStatus.FAILED.value, error=exc.to_dict())
+        write_state(job_id, state)
+        err_console.print(str(exc), markup=False)
+        if exc.hint:
+            err_console.print(exc.hint, markup=False)
+        raise typer.Exit(1) from exc
 
-    TODO(Phase 1): implement using stages/media.py.
-    """
-    _not_yet_implemented("media", phase=1)
+    state.update(
+        status=JobStatus.DONE.value,
+        stages_completed=[Stage.MEDIA.value],
+        duration_seconds=duration,
+    )
+    write_state(job_id, state)
+    console.print(str(output), markup=False, soft_wrap=True)
 
 
 # ---------------------------------------------------------------------------

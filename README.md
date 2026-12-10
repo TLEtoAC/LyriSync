@@ -24,6 +24,7 @@ cd karaoke-forge/backend
 pip install -e ".[cpu,dev]"
 karaoke --help
 karaoke check          # startup self-check
+karaoke media song.mp3 # validates and writes a normalized WAV in the job directory
 # karaoke run song.mp3 lyrics.txt --lang ml -o out.mp4   (Phase 7)
 ```
 
@@ -34,7 +35,7 @@ karaoke check          # startup self-check
 | Phase | Description | Status |
 |-------|-------------|--------|
 | 0 | Scaffold, tooling, documentation | ✅ Complete |
-| 1 | Media stage + job store | 🔲 Pending |
+| 1 | Media stage + job store | ✅ Complete |
 | 2 | Vocal separation (Demucs) | 🔲 Pending |
 | 3 | Lyrics model + script utilities | 🔲 Pending |
 | 4 | CTC forced alignment | 🔲 Pending |

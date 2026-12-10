@@ -97,11 +97,13 @@ class Settings(BaseSettings):
 
     max_upload_size_mb: int = Field(
         default=500,
+        gt=0,
         description="Maximum audio/video upload size in megabytes. Enforced in api/routes_jobs.py.",
     )
 
     max_audio_duration_seconds: int = Field(
         default=600,
+        gt=0,
         description=(
             "Maximum allowed audio duration in seconds (default 10 minutes). "
             "CPU-only mode may impose a stricter limit via cpu_duration_cap_seconds."
@@ -110,11 +112,15 @@ class Settings(BaseSettings):
 
     cpu_duration_cap_seconds: int = Field(
         default=300,
+        gt=0,
         description=(
             "Stricter duration cap applied when no CUDA device is detected, "
             "to avoid unreasonably long CPU-only separation runs."
         ),
     )
+
+    media_probe_timeout_seconds: float = Field(default=30, gt=0, allow_inf_nan=False)
+    media_decode_timeout_seconds: float = Field(default=180, gt=0, allow_inf_nan=False)
 
     # -------------------------------------------------------------------------
     # 3. Vocal separation
