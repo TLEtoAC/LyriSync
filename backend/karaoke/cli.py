@@ -43,7 +43,7 @@ from karaoke import __version__
 from karaoke.config import get_settings
 from karaoke.domain.types import JobStatus, Language
 from karaoke.errors import JobCancelledError, KaraogeError, KaraokeUserError, MediaError, Stage
-from karaoke.jobs.store import create_job_dir, job_path, read_state, write_state
+from karaoke.jobs.store import atomic_output, create_job_dir, job_path, read_state, write_state
 from karaoke.models_registry import list_models, write_license_manifest
 from karaoke.pipeline import publish_job_result, run_pipeline
 from karaoke.stages.media import extract_audio, validate_media
@@ -111,7 +111,7 @@ def licenses(
             m.display_name,
             m.stage,
             m.license_spdx,
-            "✓" if m.is_commercial_ok else "✗ NC only",
+            "Yes" if m.is_commercial_ok else "Restricted",
             m.license_url,
         )
 
@@ -220,6 +220,38 @@ def run(
     console.print(str(destination), markup=False, soft_wrap=True)
 
 
+@app.command()
+def transcribe(
+    audio: Path = typer.Argument(..., help="Path to a Hindi audio or video file."),
+    lang: Language = typer.Option(Language.HINDI, "--lang", "-l"),
+    output: Path | None = typer.Option(
+        None, "--output", "-o", help="Write the draft to a text file."
+    ),
+    overwrite: bool = typer.Option(False, "--overwrite", help="Replace an existing draft."),
+) -> None:
+    """Draft Hindi lyrics for manual review."""
+    from karaoke.stages.asr_assist import transcribe_hindi
+
+    try:
+        if output is not None:
+            if output.resolve() == audio.resolve():
+                raise KaraokeUserError("The draft must not replace the input media.")
+            if not overwrite and (output.exists() or output.is_symlink()):
+                raise KaraokeUserError("The draft already exists. Use --overwrite to replace it.")
+        draft = transcribe_hindi(audio, lang, get_settings())
+        if output is None:
+            typer.echo(draft, nl=False)
+        else:
+            with atomic_output(output, overwrite=overwrite) as temporary:
+                temporary.write_text(draft, encoding="utf-8")
+            console.print(str(output.absolute()), markup=False, soft_wrap=True)
+    except (KaraogeError, OSError) as exc:
+        err_console.print(str(exc), markup=False)
+        if isinstance(exc, KaraokeUserError) and exc.hint:
+            err_console.print(exc.hint, markup=False)
+        raise typer.Exit(1) from exc
+
+
 # ---------------------------------------------------------------------------
 # karaoke serve and worker
 # ---------------------------------------------------------------------------
@@ -227,8 +259,8 @@ def run(
 
 @app.command()
 def serve(
-    host: str = typer.Option("0.0.0.0", help="Host to bind."),
-    port: int = typer.Option(8000, help="Port to listen on."),
+    host: str | None = typer.Option(None, help="Host to bind."),
+    port: int | None = typer.Option(None, min=1, max=65535, help="Port to listen on."),
     reload: bool = typer.Option(False, "--reload", help="Enable auto-reload for development."),
 ) -> None:
     """
@@ -241,6 +273,9 @@ def serve(
         err_console.print("uvicorn is not installed.  Run: pip install karaoke-forge[dev]")
         raise typer.Exit(1) from None
 
+    settings = get_settings()
+    host = host or settings.api_host
+    port = port or settings.api_port
     console.print(f"[bold green]Starting Karaoke Forge API on {host}:{port}[/bold green]")
     uvicorn.run(
         "karaoke.api.app:app",

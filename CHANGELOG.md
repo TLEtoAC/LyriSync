@@ -8,6 +8,11 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 10 | 2026-12-11] — Optional Hindi Draft Transcription
+
+- `karaoke transcribe` uses a pinned Whisper medium checkpoint to produce a reviewable Hindi draft.
+- The command is opt-in, uses the same bounded media decoder, and saves UTF-8 lyrics to a file or standard output.
+
 ## [Phase 9 | 2026-12-11] — Web Interface
 
 - The React interface supports drag-and-drop upload, original-script lyrics, guide vocals, job progress and cancellation.

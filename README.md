@@ -48,6 +48,12 @@ From `frontend/`, run `npm ci` and `npm run dev`. Open the URL printed by Vite.
 The UI uploads media, streams job progress, previews and downloads the video,
 and rerenders edits to spelling or timing.
 
+## Optional Hindi draft
+
+Install with `pip install -e '.[asr]'`, then run
+`KARAOKE_ENABLE_ASR_ASSIST=true karaoke transcribe hindi.mp3 -o draft.txt`.
+Review the draft before using it as karaoke lyrics.
+
 ## Project status
 
 | Phase | Description | Status |
@@ -62,7 +68,7 @@ and rerenders edits to spelling or timing.
 | 7 | Render + CLI milestone | ✅ Complete |
 | 8 | Job queue + API | ✅ Complete |
 | 9 | React frontend | ✅ Complete |
-| 10 | Hindi ASR assist | 🔲 Pending |
+| 10 | Hindi ASR assist | ✅ Complete |
 | 11 | Docker packaging + benchmark | 🔲 Pending |
 
 ---

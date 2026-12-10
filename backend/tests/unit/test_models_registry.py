@@ -46,9 +46,10 @@ class TestRegistry:
         assert info.is_commercial_ok is False
         assert "CC-BY-NC" in info.license_spdx
 
-    def test_htdemucs_ft_commercial_ok(self) -> None:
+    def test_htdemucs_ft_weights_are_restricted(self) -> None:
         info = get_model_info("htdemucs_ft")
-        assert info.is_commercial_ok is True
+        assert info.is_commercial_ok is False
+        assert info.license_spdx == "LicenseRef-Demucs-Scientific-Use"
 
     def test_all_models_have_license_url(self) -> None:
         for m in list_models():

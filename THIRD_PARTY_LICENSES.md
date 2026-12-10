@@ -1,72 +1,41 @@
-# THIRD_PARTY_LICENSES.md — Karaoke Forge
+# Third-party software, model weights, and fonts
 
-This file documents the licences of all third-party libraries and ML models used by
-Karaoke Forge.  It is maintained manually; `karaoke licenses --json` produces a
-machine-readable companion manifest.
+The repository and Docker build contain application code. The worker fetches
+weights separately into its model cache. Run `karaoke licenses --json models.json`
+to export machine-readable model sources, pinned file names, and revisions.
 
-**Last verified: Phase 0** — full verification happens in Phase 11.
+## Model weights
 
----
+| Model | Code | Weights and upstream terms |
+|---|---|---|
+| Demucs `htdemucs` and `htdemucs_ft` | [MIT](https://github.com/facebookresearch/demucs/blob/main/LICENSE) | The maintainer describes the original checkpoints as scientific-use weights, outside the code's MIT grant. [Maintainer statement](https://github.com/facebookresearch/demucs/issues/327) |
+| MMS-300M forced aligner | [BSD-2-Clause wrapper](https://github.com/MahmoudAshraf97/ctc-forced-aligner/blob/main/LICENSE) | [Mahmoud Ashraf's MMS conversion](https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner) uses [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The worker loads the pinned Safetensors checkpoint. |
+| Whisper medium, Phase 10 | [Faster Whisper MIT](https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE) | [Systran's CTranslate2 checkpoint](https://huggingface.co/Systran/faster-whisper-medium) is based on [OpenAI Whisper, MIT](https://github.com/openai/whisper/blob/main/LICENSE). Downloaded on first use of Hindi draft transcription. |
 
-## ML Models
+The code dependency called `ctc-forced-aligner` is pinned to Mahmoud Ashraf's
+upstream Git revision. The package with the same name from Deskpai on PyPI
+provides a different API.
 
-### Demucs `htdemucs_ft` (vocal/instrumental separation)
+## Runtime software and fonts
 
-- **Used by:** `stages/separation.py`
-- **Code licence:** MIT — https://github.com/facebookresearch/demucs/blob/main/LICENSE
-- **Model weights licence:** See https://github.com/facebookresearch/demucs#license
-  (htdemucs_ft weights are released under a separate terms; verify before commercial use)
-- **Commercial use:** Consult the model weights licence; code is MIT.
-- **Downloaded at:** first run by `torch.hub` / `demucs` library.
+| Component | License and source |
+|---|---|
+| FFmpeg and libx264 | The Debian build includes GPL components. See [FFmpeg licensing](https://ffmpeg.org/legal.html) and package notices under `/usr/share/doc/ffmpeg/`. |
+| libass | [ISC](https://github.com/libass/libass/blob/master/COPYING) |
+| Noto Sans | [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/notosans/OFL.txt). Docker uses the Debian `fonts-noto-core` package and its notice under `/usr/share/doc/fonts-noto-core/`. |
+| FastAPI | [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE) |
+| Uvicorn | [BSD-3-Clause](https://github.com/encode/uvicorn/blob/main/LICENSE.md) |
+| Pydantic | [MIT](https://github.com/pydantic/pydantic/blob/main/LICENSE) |
+| RQ | [BSD-2-Clause](https://github.com/rq/rq/blob/master/LICENSE) |
+| Redis | [Source and license options by release](https://redis.io/legal/licenses/) |
+| redis-py | [MIT](https://github.com/redis/redis-py/blob/master/LICENSE) |
+| PyTorch | [BSD-3-Clause](https://github.com/pytorch/pytorch/blob/main/LICENSE) |
+| Indic transliteration | [MIT](https://github.com/indic-transliteration/indic_transliteration/blob/master/LICENSE.md) |
+| CTranslate2 | [MIT](https://github.com/OpenNMT/CTranslate2/blob/master/LICENSE) |
+| React | [MIT](https://github.com/facebook/react/blob/main/LICENSE) |
+| Vite | [MIT](https://github.com/vitejs/vite/blob/main/LICENSE) |
+| Lucide | [ISC](https://github.com/lucide-icons/lucide/blob/main/LICENSE) |
+| NGINX | [BSD-2-Clause](https://nginx.org/LICENSE) |
 
-### MMS Forced Aligner (ctc-forced-aligner, Wav2Vec2 MMS)
-
-- **Used by:** `stages/alignment.py`
-- **Code licence:** BSD-2-Clause (Mahmoud Ashraf's ctc-forced-aligner wrapper)
-- **Model weights licence:** Creative Commons Attribution-NonCommercial 4.0 International
-  (CC-BY-NC-4.0) — https://creativecommons.org/licenses/by-nc/4.0/
-- **⚠️ NON-COMMERCIAL USE ONLY.**
-- **Downloaded at:** first run through Hugging Face Hub from a pinned model revision.
-
-### faster-whisper medium (Hindi draft transcription, Phase 10 only)
-
-- **Used by:** `stages/asr_assist.py` (optional, behind `KARAOKE_ENABLE_ASR_ASSIST=true`)
-- **Code licence:** MIT — https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE
-- **Model weights licence:** MIT (OpenAI Whisper) — https://github.com/openai/whisper/blob/main/LICENSE
-- **Commercial use:** Yes (MIT).
-- **Downloaded at:** first run by `faster-whisper` / Hugging Face Hub.
-
----
-
-## Key Python Libraries
-
-| Library | Licence | URL |
-|---------|---------|-----|
-| FastAPI | MIT | https://github.com/tiangolo/fastapi/blob/master/LICENSE |
-| uvicorn | BSD-2-Clause | https://github.com/encode/uvicorn/blob/master/LICENSE.md |
-| Pydantic | MIT | https://github.com/pydantic/pydantic/blob/main/LICENSE |
-| pydantic-settings | MIT | https://github.com/pydantic/pydantic-settings/blob/main/LICENSE |
-| RQ (Redis Queue) | BSD-2-Clause | https://github.com/rq/rq/blob/master/LICENSE |
-| redis-py | MIT | https://github.com/redis/redis-py/blob/master/LICENSE |
-| Typer | MIT | https://github.com/tiangolo/typer/blob/master/LICENSE |
-| Rich | MIT | https://github.com/Textualize/rich/blob/master/LICENSE |
-| indic-transliteration | MIT | https://github.com/indic-transliteration/indic_transliteration/blob/master/LICENSE.md |
-| regex | Apache-2.0 | https://github.com/mrabarnett/mrab-regex/blob/hg/LICENSE.txt |
-| aiofiles | Apache-2.0 | https://github.com/Tinche/aiofiles/blob/main/LICENSE |
-| sse-starlette | BSD-2-Clause | https://github.com/sysid/sse-starlette/blob/main/LICENSE |
-| httpx | BSD-3-Clause | https://github.com/encode/httpx/blob/master/LICENSE.md |
-| demucs (code) | MIT | https://github.com/facebookresearch/demucs/blob/main/LICENSE |
-| ctc-forced-aligner (code) | BSD-2-Clause | https://github.com/MahmoudAshraf97/ctc-forced-aligner/blob/main/LICENSE |
-| faster-whisper (code) | MIT | https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE |
-
----
-
-## Fonts (Phase 11)
-
-Fonts bundled in the Docker image will be listed here with their licences.
-Noto Sans is planned (SIL Open Font Licence 1.1).
-
----
-
-> **Note:** This file is a stub in Phase 0.  Phase 11 will perform a full licence
-> verification pass and add the full text of each licence where required by its terms.
+Frontend versions are recorded in `frontend/package-lock.json`. Selected CPU
+model runtime versions are in `docker/constraints-cpu.txt`.

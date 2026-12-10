@@ -45,6 +45,7 @@ import hashlib
 import json
 import logging
 import shutil
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.request import urlopen
@@ -97,9 +98,9 @@ _REGISTRY: dict[str, ModelInfo] = {
         name="htdemucs_ft",
         display_name="Demucs htdemucs_ft (vocal/instrumental separation)",
         stage="separation",
-        license_spdx="MIT",
-        license_url="https://github.com/facebookresearch/demucs/blob/main/LICENSE",
-        is_commercial_ok=True,
+        license_spdx="LicenseRef-Demucs-Scientific-Use",
+        license_url="https://github.com/facebookresearch/demucs/issues/327",
+        is_commercial_ok=False,
         download_note=(
             "Karaoke Forge downloads and checks the official weights on first run. "
             "Ensure you have an internet connection the first time the separation "
@@ -110,9 +111,9 @@ _REGISTRY: dict[str, ModelInfo] = {
         name="htdemucs",
         display_name="Demucs htdemucs (single-model vocal/instrumental separation)",
         stage="separation",
-        license_spdx="MIT",
-        license_url="https://github.com/facebookresearch/demucs/blob/main/LICENSE",
-        is_commercial_ok=True,
+        license_spdx="LicenseRef-Demucs-Scientific-Use",
+        license_url="https://github.com/facebookresearch/demucs/issues/327",
+        is_commercial_ok=False,
     ),
     "mms-aligner": ModelInfo(
         name="mms-aligner",
@@ -124,7 +125,7 @@ _REGISTRY: dict[str, ModelInfo] = {
         is_commercial_ok=False,
         download_note=(
             "The MMS aligner weights are licensed CC-BY-NC-4.0 (non-commercial only). "
-            "They are downloaded automatically by ctc-forced-aligner on first use. "
+            "Karaoke Forge downloads a pinned revision of the MMS weights on first use. "
             "By using this model you agree to the CC-BY-NC-4.0 terms. "
             "See THIRD_PARTY_LICENSES.md for the full text."
         ),
@@ -137,7 +138,7 @@ _REGISTRY: dict[str, ModelInfo] = {
         license_url="https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE",
         is_commercial_ok=True,
         download_note=(
-            "faster-whisper downloads model weights from Hugging Face on first use. "
+            "Karaoke Forge downloads a pinned revision of the Whisper weights on first use. "
             "Weights are cached in the HuggingFace cache directory. "
             "Ensure KARAOKE_ENABLE_ASR_ASSIST=true before this stage runs."
         ),
@@ -193,36 +194,48 @@ MMS_FILES = (
 )
 
 
-def _ensure_mms(cache_dir: Path) -> Path:
+WHISPER_REPOSITORY = "Systran/faster-whisper-medium"
+WHISPER_REVISION = "08e178d48790749d25932bbc082711ddcfdfbc4f"
+WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
+
+_HUB_MODELS = {
+    "mms-aligner": (MMS_REPOSITORY, MMS_REVISION, MMS_FILES),
+    "faster-whisper-medium": (WHISPER_REPOSITORY, WHISPER_REVISION, WHISPER_FILES),
+}
+
+
+def _hub_snapshot(name: str, cache_dir: Path) -> Path:
     try:
         from huggingface_hub import snapshot_download
         from huggingface_hub.errors import LocalEntryNotFoundError
     except ImportError as exc:
-        raise ValueError("Install the Karaoke Forge alignment extra to fetch MMS.") from exc
+        raise ModelDownloadError(
+            name, "Install the alignment or asr extra for this model."
+        ) from exc
 
+    repository, revision, filenames = _HUB_MODELS[name]
     try:
-        snapshot = Path(
+        try:
+            local = Path(
+                snapshot_download(
+                    repository,
+                    revision=revision,
+                    cache_dir=cache_dir,
+                    local_files_only=True,
+                    allow_patterns=list(filenames),
+                )
+            )
+            if all((local / filename).is_file() for filename in filenames):
+                return local
+        except LocalEntryNotFoundError:
+            pass
+        return Path(
             snapshot_download(
-                MMS_REPOSITORY,
-                revision=MMS_REVISION,
-                cache_dir=cache_dir,
-                local_files_only=True,
-                allow_patterns=list(MMS_FILES),
+                repository, revision=revision, cache_dir=cache_dir, allow_patterns=list(filenames)
             )
         )
-        if all((snapshot / filename).is_file() for filename in MMS_FILES):
-            return snapshot
-    except LocalEntryNotFoundError:
-        pass
-
-    return Path(
-        snapshot_download(
-            MMS_REPOSITORY,
-            revision=MMS_REVISION,
-            cache_dir=cache_dir,
-            allow_patterns=list(MMS_FILES),
-        )
-    )
+    except Exception as exc:
+        raise ModelDownloadError(name, str(exc)) from exc
 
 
 def _valid_checkpoint(path: Path, checksum: str) -> bool:
@@ -264,15 +277,16 @@ def ensure_model(name: str, *, settings: Settings | None = None) -> Path:
     try:
         cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if name in DEMUCS_CHECKPOINTS:
-            _ensure_demucs(name, cache_dir)
-        elif name == "mms-aligner":
             if not (cache_dir / ".downloaded").is_file():
                 _print_license_notice(info)
-            snapshot = _ensure_mms(cache_dir)
+            _ensure_demucs(name, cache_dir)
+            mark_model_downloaded(name, settings=settings)
+        elif name in _HUB_MODELS:
+            if not (cache_dir / ".downloaded").is_file():
+                _print_license_notice(info)
+            snapshot = _hub_snapshot(name, cache_dir)
             mark_model_downloaded(name, settings=settings)
             return snapshot
-        elif not (cache_dir / ".downloaded").is_file():
-            _print_license_notice(info)
     except (OSError, ValueError, Timeout) as exc:
         raise ModelDownloadError(name, str(exc)) from exc
     return cache_dir
@@ -289,32 +303,13 @@ def mark_model_downloaded(name: str, *, settings: Settings | None = None) -> Non
 
 
 def _print_license_notice(info: ModelInfo) -> None:
-    """
-    Print a one-time, human-readable licence notice to stdout.
-
-    For non-commercial models this is a prominent warning; for permissive
-    models it is an informational log line.
-    """
     if not info.is_commercial_ok:
-        # Use print() (not logger) so it appears even when log level is WARNING.
         print(
-            "\n"
-            "┌─────────────────────────────────────────────────────────┐\n"
-            "│  LICENCE NOTICE                                         │\n"
-            f"│  Model: {info.display_name:<49}│\n"
-            f"│  Licence: {info.license_spdx:<47}│\n"
-            "│  NON-COMMERCIAL USE ONLY.                               │\n"
-            f"│  Full text: {info.license_url:<45}│\n"
-            "│  By continuing you agree to the terms above.            │\n"
-            "└─────────────────────────────────────────────────────────┘\n"
+            f"Model weights: {info.display_name} ({info.license_spdx})\n{info.license_url}",
+            file=sys.stderr,
         )
     else:
-        logger.info(
-            "Using model '%s' (licence: %s — %s).",
-            info.display_name,
-            info.license_spdx,
-            info.license_url,
-        )
+        logger.info("Using model '%s' (licence: %s).", info.display_name, info.license_spdx)
 
 
 # ---------------------------------------------------------------------------
@@ -341,6 +336,15 @@ def write_license_manifest(output_path: Path) -> None:
             "license_spdx": info.license_spdx,
             "license_url": info.license_url,
             "is_commercial_ok": info.is_commercial_ok,
+            "weights": (
+                {
+                    "repository": _HUB_MODELS[info.name][0],
+                    "revision": _HUB_MODELS[info.name][1],
+                    "files": _HUB_MODELS[info.name][2],
+                }
+                if info.name in _HUB_MODELS
+                else {"source": DEMUCS_URL, "files": DEMUCS_CHECKPOINTS[info.name]}
+            ),
         }
         for info in _REGISTRY.values()
     ]
