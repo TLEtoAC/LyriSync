@@ -181,6 +181,45 @@ DEMUCS_CHECKPOINTS = {
 }
 DEMUCS_URL = "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/"
 
+MMS_REPOSITORY = "MahmoudAshraf/mms-300m-1130-forced-aligner"
+MMS_REVISION = "49402e9577b1158620820667c218cd494cc44486"
+MMS_FILES = (
+    "config.json",
+    "model.safetensors",
+    "preprocessor_config.json",
+    "special_tokens_map.json",
+    "tokenizer_config.json",
+    "vocab.json",
+)
+
+
+def _ensure_mms(cache_dir: Path) -> Path:
+    try:
+        from huggingface_hub import snapshot_download
+        from huggingface_hub.errors import LocalEntryNotFoundError
+    except ImportError as exc:
+        raise ValueError("Install the Karaoke Forge alignment extra to fetch MMS.") from exc
+
+    try:
+        snapshot = Path(
+            snapshot_download(
+                MMS_REPOSITORY, revision=MMS_REVISION, cache_dir=cache_dir, local_files_only=True
+            )
+        )
+        if all((snapshot / filename).is_file() for filename in MMS_FILES):
+            return snapshot
+    except LocalEntryNotFoundError:
+        pass
+
+    return Path(
+        snapshot_download(
+            MMS_REPOSITORY,
+            revision=MMS_REVISION,
+            cache_dir=cache_dir,
+            allow_patterns=list(MMS_FILES),
+        )
+    )
+
 
 def _valid_checkpoint(path: Path, checksum: str) -> bool:
     if not path.is_file():
@@ -222,6 +261,12 @@ def ensure_model(name: str, *, settings: Settings | None = None) -> Path:
         cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if name in DEMUCS_CHECKPOINTS:
             _ensure_demucs(name, cache_dir)
+        elif name == "mms-aligner":
+            if not (cache_dir / ".downloaded").is_file():
+                _print_license_notice(info)
+            snapshot = _ensure_mms(cache_dir)
+            mark_model_downloaded(name, settings=settings)
+            return snapshot
         elif not (cache_dir / ".downloaded").is_file():
             _print_license_notice(info)
     except (OSError, ValueError, Timeout) as exc:

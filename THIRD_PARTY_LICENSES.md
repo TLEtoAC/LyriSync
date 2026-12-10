@@ -22,11 +22,11 @@ machine-readable companion manifest.
 ### MMS Forced Aligner (ctc-forced-aligner, Wav2Vec2 MMS)
 
 - **Used by:** `stages/alignment.py`
-- **Code licence:** MIT (ctc-forced-aligner wrapper)
+- **Code licence:** BSD-2-Clause (Mahmoud Ashraf's ctc-forced-aligner wrapper)
 - **Model weights licence:** Creative Commons Attribution-NonCommercial 4.0 International
   (CC-BY-NC-4.0) — https://creativecommons.org/licenses/by-nc/4.0/
 - **⚠️ NON-COMMERCIAL USE ONLY.**
-- **Downloaded at:** first run by the `ctc_forced_aligner` library.
+- **Downloaded at:** first run through Hugging Face Hub from a pinned model revision.
 
 ### faster-whisper medium (Hindi draft transcription, Phase 10 only)
 
@@ -56,7 +56,7 @@ machine-readable companion manifest.
 | sse-starlette | BSD-2-Clause | https://github.com/sysid/sse-starlette/blob/main/LICENSE |
 | httpx | BSD-3-Clause | https://github.com/encode/httpx/blob/master/LICENSE.md |
 | demucs (code) | MIT | https://github.com/facebookresearch/demucs/blob/main/LICENSE |
-| ctc-forced-aligner (code) | MIT | see PyPI |
+| ctc-forced-aligner (code) | BSD-2-Clause | https://github.com/MahmoudAshraf97/ctc-forced-aligner/blob/main/LICENSE |
 | faster-whisper (code) | MIT | https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE |
 
 ---

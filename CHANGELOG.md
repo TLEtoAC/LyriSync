@@ -8,6 +8,12 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 4 | 2026-12-11] — Forced Alignment
+
+- Pinned the MMS checkpoint and aligner implementation. The cache uses the Safetensors model artifact.
+- The adapter preserves word IDs and line breaks, checks the vocabulary and output cardinality, and flags suspect timings and low scores.
+- The score is derived from model emissions. Its threshold is heuristic and has not been calibrated on sung audio.
+
 ## [Phase 3 | 2026-12-11] — Lyrics Parsing
 
 - UTF-8 lyrics are NFC-normalized and split at grapheme boundaries, preserving Indic joiners, blank lines, and stable word IDs.
