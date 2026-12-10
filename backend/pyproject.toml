@@ -59,6 +59,7 @@ dependencies = [
 # distribution for your system before installing these extras.
 separation = ["demucs>=4.0.1,<5"]
 alignment = [
+    "huggingface-hub>=0.27",
     "ctc-forced-aligner @ git+https://github.com/MahmoudAshraf97/ctc-forced-aligner.git@277720ff832f6ec92bc97e32c7a6eda5dc466277",
 ]
 gpu = ["karaoke-forge[separation,alignment]"]

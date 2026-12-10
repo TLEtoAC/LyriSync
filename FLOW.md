@@ -1,6 +1,6 @@
 # FLOW.md — Karaoke Forge System Flow
 
-> Updated every phase. Last updated: **Phase 0**.
+> Updated every phase. Last updated: **Phase 7**.
 
 ---
 
@@ -87,12 +87,11 @@ GET  /jobs/{id}/download Stream the final MP4 file
 
 ## 5. Resume logic (Phase 1+)
 
-Each stage checks whether its output artifacts already exist in the job directory
-before running.  If they do, the stage logs "skipping (already complete)" and returns
-immediately.  This means:
-- Restarting a worker after a crash resumes from where it left off.
-- Editing romanized text and re-rendering skips media/separation/alignment and
-  runs only transliteration → subtitles → render.
+Each stage records input and settings fingerprints plus output digests after
+publishing the complete artifact set. A restarted job checks the record and the
+files before reusing work. Audio changes invalidate dependent stages. A display
+override rebuilds romanization, subtitles, and render while retaining stems and
+alignment. A per-job execution lock prevents concurrent writers.
 
 ---
 

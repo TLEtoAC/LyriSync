@@ -203,7 +203,11 @@ def _ensure_mms(cache_dir: Path) -> Path:
     try:
         snapshot = Path(
             snapshot_download(
-                MMS_REPOSITORY, revision=MMS_REVISION, cache_dir=cache_dir, local_files_only=True
+                MMS_REPOSITORY,
+                revision=MMS_REVISION,
+                cache_dir=cache_dir,
+                local_files_only=True,
+                allow_patterns=list(MMS_FILES),
             )
         )
         if all((snapshot / filename).is_file() for filename in MMS_FILES):

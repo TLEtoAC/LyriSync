@@ -8,6 +8,12 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 7 | 2026-12-11] — Runnable Karaoke CLI
+
+- `karaoke run` connects all seven stages, verifies the subtitle font, and exports an H.264/AAC MP4, with optional guide vocals.
+- `--resume` checks stage fingerprints and output digests, reusing verified artifacts when their inputs have not changed.
+- The integration suite checks actual rendered highlights and selective rerenders. Real-model smoke runs on synthetic Hindi and Malayalam speech exercised the full CLI.
+
 ## [Phase 6 | 2026-12-11] — Karaoke Subtitles
 
 - ASS events use libass's absolute relative-onset tags and independently rounded word lengths.

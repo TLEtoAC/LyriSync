@@ -183,6 +183,8 @@ class Settings(BaseSettings):
     # 5. Rendering
     # -------------------------------------------------------------------------
 
+    render_timeout_seconds: float = Field(default=900, gt=0, allow_inf_nan=False)
+
     output_video_codec: str = Field(
         default="libx264",
         description="FFmpeg video codec for the final output. Must produce H.264.",

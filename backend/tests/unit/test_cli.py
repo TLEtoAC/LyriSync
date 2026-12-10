@@ -8,7 +8,7 @@ Tests:
   - `karaoke version` prints the version string.
   - `karaoke licenses` prints a table (no crash).
   - `karaoke media` rejects missing input.
-  - `karaoke run` exits 2 with a Phase-not-implemented message (stub).
+  - `karaoke run` protects existing output files.
   - `karaoke check` exits 0 when jobs_dir is writable.
 
 Marked: unit.
@@ -67,8 +67,8 @@ class TestCliLicenses:
 
 
 @pytest.mark.unit
-class TestCliStubs:
-    """Stub commands should exit with code 2 and a helpful message."""
+class TestCliInvalidInputs:
+    """Invalid inputs produce actionable errors."""
 
     def test_media_rejects_missing_file(self, tmp_path: Path) -> None:
         result = runner.invoke(app, ["media", str(tmp_path / "missing.mp3")])
@@ -76,14 +76,15 @@ class TestCliStubs:
         assert result.exit_code == 1
         assert "Could not open" in result.output
 
-    def test_run_stub_exits_2(self, tmp_path: Path) -> None:
-        fake_audio = tmp_path / "song.mp3"
-        fake_lyrics = tmp_path / "lyrics.txt"
-        fake_audio.touch()
-        fake_lyrics.touch()
-        result = runner.invoke(app, ["run", str(fake_audio), str(fake_lyrics), "--lang", "ml"])
-        assert result.exit_code == 2
-        assert "Phase 7" in result.output
+    def test_run_rejects_an_existing_output(self, tmp_path: Path) -> None:
+        output = tmp_path / "song.mp4"
+        output.write_text("original")
+        result = runner.invoke(
+            app, ["run", "song.mp3", "lyrics.txt", "--lang", "ml", "-o", str(output)]
+        )
+        assert result.exit_code == 1
+        assert "already exists" in result.output
+        assert output.read_text() == "original"
 
 
 @pytest.mark.unit
@@ -92,6 +93,8 @@ class TestCliCheck:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setenv("KARAOKE_JOBS_DIR", str(tmp_path / "jobs"))
+        monkeypatch.setenv("KARAOKE_FAST_FAKE_MODE", "true")
+        monkeypatch.setattr("karaoke.cli.check_render_environment", lambda settings: [])
         from karaoke.config import get_settings
 
         get_settings.cache_clear()

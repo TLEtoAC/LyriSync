@@ -17,16 +17,26 @@
 
 ## Quick start (CLI)
 
+Use Python 3.11 or 3.12, FFmpeg with libass, fontconfig, and a Noto Sans TTF in
+`backend/fonts/`. On macOS, use `brew install ffmpeg-full fontconfig` and put the
+keg on PATH with `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"`. On Debian
+or Ubuntu, install `ffmpeg`, `fontconfig`, and `fonts-noto-core`; you can set
+`KARAOKE_FONTS_DIR=/usr/share/fonts/truetype/noto`.
+
 ```bash
-# Phase 7+ — not yet implemented; see CHANGELOG.md for current status
-git clone <repo> karaoke-forge
-cd karaoke-forge/backend
-pip install -e ".[cpu,dev]"
-karaoke --help
-karaoke check          # startup self-check
-karaoke media song.mp3 # validates and writes a normalized WAV in the job directory
-# karaoke run song.mp3 lyrics.txt --lang ml -o out.mp4   (Phase 7)
+cd backend
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e '.[cpu]'
+karaoke check
+karaoke run song.mp3 lyrics.txt --lang ml -o out.mp4
 ```
+
+Use `--lang hi` for Hindi. The first run downloads the models. To retry, repeat
+the command with `--resume JOB_ID` using the ID printed by the CLI. Use
+`--overwrite` to replace an existing output or pick a different destination.
+
+`karaoke media song.mp3` only validates and normalizes the first audio track.
 
 ---
 
@@ -41,7 +51,7 @@ karaoke media song.mp3 # validates and writes a normalized WAV in the job direct
 | 4 | CTC forced alignment | ✅ Complete |
 | 5 | Transliteration (romanization) | ✅ Complete |
 | 6 | ASS subtitle generation | ✅ Complete |
-| 7 | Render + CLI milestone | 🔲 Pending |
+| 7 | Render + CLI milestone | ✅ Complete |
 | 8 | Job queue + API | 🔲 Pending |
 | 9 | React frontend | 🔲 Pending |
 | 10 | Hindi ASR assist | 🔲 Pending |

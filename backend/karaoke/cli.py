@@ -30,8 +30,10 @@ DO NOT:
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from pathlib import Path
-from uuid import uuid4
+from tempfile import TemporaryFile
+from uuid import UUID, uuid4
 
 import typer
 from rich.console import Console
@@ -40,10 +42,12 @@ from rich.table import Table
 from karaoke import __version__
 from karaoke.config import get_settings
 from karaoke.domain.types import JobStatus, Language
-from karaoke.errors import MediaError, Stage
-from karaoke.jobs.store import create_job_dir, read_state, write_state
+from karaoke.errors import JobCancelledError, KaraogeError, KaraokeUserError, MediaError, Stage
+from karaoke.jobs.store import create_job_dir, job_path, read_state, write_state
 from karaoke.models_registry import list_models, write_license_manifest
+from karaoke.pipeline import publish_job_result, run_pipeline
 from karaoke.stages.media import extract_audio, validate_media
+from karaoke.stages.render import check_render_environment
 
 # ---------------------------------------------------------------------------
 # App and console setup
@@ -166,24 +170,54 @@ def media(
 @app.command()
 def run(
     audio: Path = typer.Argument(..., help="Path to the audio or video file."),
-    lyrics: Path = typer.Argument(..., help="Path to the lyrics text file (original script)."),
-    lang: Language = typer.Option(
-        ..., "--lang", "-l", help="Language code: ml (Malayalam) or hi (Hindi)."
-    ),
-    output: Path | None = typer.Option(
-        None, "--output", "-o", help="Output MP4 path. Defaults to <audio stem>_karaoke.mp4."
-    ),
-    guide_vocal: float = typer.Option(0.0, "--guide-vocal", help="Guide vocal volume 0.0–1.0."),
+    lyrics: Path = typer.Argument(..., help="Path to the original-script lyrics file."),
+    lang: Language = typer.Option(..., "--lang", "-l", help="Language code: ml or hi."),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Destination MP4."),
+    guide_vocal: float | None = typer.Option(None, "--guide-vocal", min=0, max=1),
+    resume: UUID | None = typer.Option(None, "--resume", help="Resume an existing job ID."),
+    overwrite: bool = typer.Option(False, "--overwrite", help="Replace an existing output file."),
 ) -> None:
-    """
-    Run the full Karaoke Forge pipeline and produce a karaoke MP4.
-
-    This is the main headless entry point.  Example:
-        karaoke run song.mp3 lyrics.txt --lang ml -o out.mp4
-
-    TODO(Phase 7): implement using pipeline.py.
-    """
-    _not_yet_implemented("run", phase=7)
+    """Generate a karaoke MP4 with word-level highlighting."""
+    settings = get_settings()
+    job_id = resume or uuid4()
+    destination = output or Path(f"{audio.stem}_karaoke.mp4")
+    try:
+        if destination.suffix.lower() != ".mp4":
+            raise KaraokeUserError("The output filename must end in .mp4.")
+        destination = destination.absolute()
+        if destination.resolve() in {audio.resolve(), lyrics.resolve()}:
+            raise KaraokeUserError("The destination must be different from both input files.")
+        if not destination.parent.is_dir():
+            raise KaraokeUserError("The output directory does not exist.")
+        if not overwrite and (destination.exists() or destination.is_symlink()):
+            raise KaraokeUserError("The output file already exists. Use --overwrite to replace it.")
+        if resume is None:
+            folder = create_job_dir(job_id)
+        else:
+            read_state(job_id)
+            folder = job_path(job_id)
+            (folder / ".cancel").unlink(missing_ok=True)
+        console.print(f"Job {job_id}", markup=False)
+        if settings.fast_fake_mode:
+            console.print("Test mode uses unseparated audio and synthetic timings.", markup=False)
+        result = run_pipeline(
+            folder,
+            audio,
+            lyrics,
+            lang,
+            guide_vocal=guide_vocal,
+            settings=settings,
+            progress_callback=lambda stage, fraction: console.print(
+                f"{fraction:>4.0%}  {stage}", markup=False
+            ),
+        )
+        publish_job_result(result, destination, overwrite=overwrite)
+    except (KaraogeError, OSError) as exc:
+        err_console.print(str(exc), markup=False)
+        if isinstance(exc, KaraokeUserError) and exc.hint:
+            err_console.print(exc.hint, markup=False)
+        raise typer.Exit(130 if isinstance(exc, JobCancelledError) else 1) from exc
+    console.print(str(destination), markup=False, soft_wrap=True)
 
 
 # ---------------------------------------------------------------------------
@@ -224,60 +258,30 @@ def serve(
 
 @app.command()
 def check() -> None:
-    """
-    Run startup self-checks: config load, font presence, model cache status.
-
-    Exit code 0 = all checks pass.  Useful for Docker HEALTHCHECK.
-
-    TODO(Phase 7): add font self-check; TODO(Phase 2/4): add model cache check.
-    """
+    """Check job storage, FFmpeg with libass, fonts, and model dependencies."""
     settings = get_settings()
-    ok = True
-
-    console.print("[bold]Karaoke Forge startup checks[/bold]")
-
-    # Config load
-    console.print(f"  [green]✓[/green] Config loaded (jobs_dir={settings.jobs_dir})")
-
-    # Jobs dir writeable
     try:
-        jobs_dir = settings.jobs_dir.resolve()
-        jobs_dir.mkdir(parents=True, exist_ok=True)
-        console.print(f"  [green]✓[/green] jobs_dir is writable: {jobs_dir}")
-    except OSError as exc:
-        err_console.print(f"  [red]✗[/red] jobs_dir not writable: {exc}")
-        ok = False
-
-    # Font self-check placeholder
-    console.print("  [yellow]~[/yellow] Font self-check: TODO(Phase 7)")
-
-    # Model cache placeholder
-    console.print("  [yellow]~[/yellow] Model cache check: TODO(Phase 2/4)")
-
-    if not ok:
-        raise typer.Exit(1)
-
-    console.print("[bold green]All checks passed.[/bold green]")
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
-def _not_yet_implemented(cmd: str, phase: int) -> None:
-    """
-    Print a friendly message for stub commands and exit non-zero.
-
-    This is better than raising NotImplementedError because it shows the user
-    which phase will implement the feature, rather than a raw traceback.
-    """
-    err_console.print(
-        f"The '{cmd}' command is not yet implemented. "
-        f"It will be available in Phase {phase}. "
-        "See FLOW.md and CHANGELOG.md for the development roadmap."
-    )
-    raise typer.Exit(2)
+        settings.jobs_dir.mkdir(parents=True, exist_ok=True)
+        with TemporaryFile(dir=settings.jobs_dir) as probe:
+            probe.write(b"karaoke")
+        check_render_environment(settings)
+        if not settings.fast_fake_mode:
+            missing = [
+                module for module in ("demucs", "ctc_forced_aligner") if find_spec(module) is None
+            ]
+            if missing:
+                raise KaraokeUserError(
+                    "Missing model dependencies: " + ", ".join(missing),
+                    hint="Install the backend with pip install -e '.[cpu]'.",
+                )
+    except (KaraogeError, OSError) as exc:
+        err_console.print(str(exc), markup=False)
+        if isinstance(exc, KaraokeUserError) and exc.hint:
+            err_console.print(exc.hint, markup=False)
+        raise typer.Exit(1) from exc
+    console.print("Job storage, FFmpeg, and configured fonts are ready.", markup=False)
+    if not settings.fast_fake_mode:
+        console.print("Model weights are downloaded when first needed.", markup=False)
 
 
 # ---------------------------------------------------------------------------

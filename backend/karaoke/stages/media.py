@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import signal
 import stat
 import subprocess
 import tempfile
+import time
 import wave
+from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from karaoke.config import Settings
@@ -27,23 +32,53 @@ LOCAL_MEDIA = (
 )
 
 
-def run_media_tool(arguments: list[str], *, timeout: float, cwd: Path | None = None) -> bytes:
-    """Run a media command and retain only a short diagnostic on failure."""
-    with tempfile.TemporaryFile() as diagnostics:
-        result = subprocess.run(
+def run_media_tool(
+    arguments: list[str],
+    *,
+    timeout: float,
+    cwd: Path | None = None,
+    cancel_check: Callable[[], None] | None = None,
+) -> bytes:
+    """Run a media command with a deadline and optional cooperative cancellation."""
+    deadline = time.monotonic() + timeout
+    with (
+        tempfile.TemporaryFile() as diagnostics,
+        subprocess.Popen(
             arguments,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=diagnostics,
-            timeout=timeout,
             cwd=cwd,
-            check=False,
-        )
-        if result.returncode:
+            start_new_session=os.name == "posix",
+        ) as process,
+    ):
+        try:
+            while True:
+                if cancel_check is not None:
+                    cancel_check()
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(arguments, timeout)
+                try:
+                    output, _ = process.communicate(
+                        timeout=min(remaining, 0.25) if cancel_check is not None else remaining
+                    )
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except BaseException:
+            with suppress(ProcessLookupError):
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+            process.communicate()
+            raise
+        if process.returncode:
             diagnostics.seek(max(0, diagnostics.tell() - 4096))
             message = diagnostics.read().decode("utf-8", errors="replace").strip()
-            raise ValueError(message or f"{arguments[0]} exited with code {result.returncode}.")
-    return result.stdout
+            raise ValueError(message or f"{arguments[0]} exited with code {process.returncode}.")
+    return output
 
 
 def wav_duration(path: Path) -> float:
@@ -76,7 +111,13 @@ def validate_media(source: Path, settings: Settings) -> Path:
     return source
 
 
-def extract_audio(source: Path, destination: Path, settings: Settings) -> float:
+def extract_audio(
+    source: Path,
+    destination: Path,
+    settings: Settings,
+    *,
+    cancel_check: Callable[[], None] | None = None,
+) -> float:
     source = validate_media(source, settings)
     maximum = settings.max_audio_duration_seconds
     limit_error = MediaError(f"Input audio exceeds the {maximum}-second duration limit.")
@@ -99,6 +140,7 @@ def extract_audio(source: Path, destination: Path, settings: Settings) -> float:
                     str(source),
                 ],
                 timeout=settings.media_probe_timeout_seconds,
+                cancel_check=cancel_check,
             )
         )
         if not probe.get("streams"):
@@ -137,6 +179,7 @@ def extract_audio(source: Path, destination: Path, settings: Settings) -> float:
                     str(temporary),
                 ],
                 timeout=settings.media_decode_timeout_seconds,
+                cancel_check=cancel_check,
             )
             duration = wav_duration(temporary)
             if duration > maximum:

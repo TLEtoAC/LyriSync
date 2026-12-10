@@ -17,7 +17,7 @@ from karaoke.errors import JobNotFoundError
 
 
 @contextmanager
-def atomic_output(destination: Path) -> Iterator[Path]:
+def atomic_output(destination: Path, *, overwrite: bool = True) -> Iterator[Path]:
     """Publish the completed file on the same filesystem in a single rename."""
     fd, name = tempfile.mkstemp(
         dir=destination.parent, prefix=f".{destination.stem}-", suffix=destination.suffix
@@ -28,7 +28,10 @@ def atomic_output(destination: Path) -> Iterator[Path]:
         yield temporary
         with temporary.open("r+b") as stream:
             os.fsync(stream.fileno())
-        temporary.replace(destination)
+        if overwrite:
+            temporary.replace(destination)
+        else:
+            os.link(temporary, destination)
     finally:
         temporary.unlink(missing_ok=True)
 
