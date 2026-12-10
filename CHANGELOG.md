@@ -8,6 +8,12 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 2 | 2026-12-11] — Vocal Separation
+
+- Demucs separates normalized audio into matched vocal and instrumental stems. The two stems use a shared gain when attenuation is needed.
+- The configured model cache holds the official checkpoints. Downloads are verified against the upstream checksum identifiers and published atomically.
+- `htdemucs_ft` remains the default. Set `KARAOKE_SEPARATOR_MODEL=htdemucs` to use a single checkpoint.
+
 ## [Phase 1 | 2026-12-11] — Media and Job Storage
 
 - `karaoke media` validates a local media file and extracts the first audio track into 44.1 kHz stereo PCM WAV.

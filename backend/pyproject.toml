@@ -49,6 +49,7 @@ dependencies = [
     "rich>=13.7.0",               # terminal formatting; MIT; cli.py
 
     # --- Misc ---
+    "filelock>=3.13.0",           # per-job and model cache locks; Unlicense
     "httpx>=0.27.0",              # async HTTP for model download; BSD-3
     "aiofiles>=23.2.0",           # async file I/O; Apache-2.0
 ]

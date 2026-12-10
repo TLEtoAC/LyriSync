@@ -41,12 +41,19 @@ TODO(Phase 10): implement actual download logic for faster-whisper weights.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.request import urlopen
 
-from karaoke.config import get_settings
+from filelock import FileLock, Timeout
+
+from karaoke.config import Settings, get_settings
+from karaoke.errors import ModelDownloadError
+from karaoke.jobs.store import atomic_output
 
 logger = logging.getLogger(__name__)
 
@@ -94,10 +101,18 @@ _REGISTRY: dict[str, ModelInfo] = {
         license_url="https://github.com/facebookresearch/demucs/blob/main/LICENSE",
         is_commercial_ok=True,
         download_note=(
-            "Demucs downloads its weights automatically on first run via torch.hub. "
+            "Karaoke Forge downloads and checks the official weights on first run. "
             "Ensure you have an internet connection the first time the separation "
             "stage runs. Weights are cached in the models_dir configured in config.py."
         ),
+    ),
+    "htdemucs": ModelInfo(
+        name="htdemucs",
+        display_name="Demucs htdemucs (single-model vocal/instrumental separation)",
+        stage="separation",
+        license_spdx="MIT",
+        license_url="https://github.com/facebookresearch/demucs/blob/main/LICENSE",
+        is_commercial_ok=True,
     ),
     "mms-aligner": ModelInfo(
         name="mms-aligner",
@@ -155,61 +170,73 @@ def get_model_info(name: str) -> ModelInfo:
 # ---------------------------------------------------------------------------
 
 
-def ensure_model(name: str) -> Path:
-    """
-    Ensure a model's weights are available locally, downloading if necessary.
+DEMUCS_CHECKPOINTS = {
+    "htdemucs": ("955717e8-8726e21a.th",),
+    "htdemucs_ft": (
+        "f7e0c4bc-ba3fe64a.th",
+        "d12395a8-e57c48e6.th",
+        "92cfc3b6-ef3bcb9c.th",
+        "04573f0d-f3cf25b2.th",
+    ),
+}
+DEMUCS_URL = "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/"
 
-    Returns the local directory where the model is cached (or where the
-    stage module should tell the library to look).
 
-    Called from: worker process only, inside a stage module, never from a
-    request handler.
+def _valid_checkpoint(path: Path, checksum: str) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest().startswith(checksum)
 
-    Side effects:
-      - Prints a one-time license notice for non-commercial models.
-      - Writes a `.downloaded` sentinel file inside the cache directory
-        so subsequent calls skip the network check.
 
-    TODO(Phase 2): fill in real download logic for Demucs.
-    TODO(Phase 4): fill in real download logic for MMS aligner.
-    TODO(Phase 10): fill in real download logic for faster-whisper.
-    """
-    info = get_model_info(name)  # raises KeyError on unknown name
-    settings = get_settings()
+def _ensure_demucs(name: str, cache_dir: Path) -> None:
+    checkpoints = DEMUCS_CHECKPOINTS[name]
+    with FileLock(str(cache_dir / ".lock"), timeout=600):
+        for filename in checkpoints:
+            output = cache_dir / filename
+            checksum = filename.removesuffix(".th").split("-")[1]
+            if _valid_checkpoint(output, checksum):
+                continue
+            logger.info("Downloading Demucs checkpoint %s", filename)
+            with atomic_output(output) as temporary:
+                with urlopen(DEMUCS_URL + filename, timeout=90) as response:
+                    with temporary.open("wb") as stream:
+                        shutil.copyfileobj(response, stream)
+                if not _valid_checkpoint(temporary, checksum):
+                    raise ValueError(f"Checksum mismatch for {filename}.")
+
+        models = [filename.split("-")[0] for filename in checkpoints]
+        manifest = f"models: {json.dumps(models)}\n"
+        if name == "htdemucs_ft":
+            manifest += "weights: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]\n"
+        with atomic_output(cache_dir / f"{name}.yaml") as temporary:
+            temporary.write_text(manifest, encoding="utf-8")
+
+
+def ensure_model(name: str, *, settings: Settings | None = None) -> Path:
+    """Prepare the local cache for a registered model."""
+    info = get_model_info(name)
+    settings = settings or get_settings()
     cache_dir = (settings.models_dir / name).resolve()
-    sentinel = cache_dir / ".downloaded"
-
-    if sentinel.exists():
-        logger.debug("Model '%s' already cached at %s", name, cache_dir)
-        return cache_dir
-
-    # First use: print licence notice.
-    _print_license_notice(info)
-
-    # TODO(Phase 2/4/10): actual download; for now just create the directory
-    # so the sentinel write below doesn't fail.  Real stage modules will
-    # trigger library-managed downloads (torch.hub, huggingface_hub, etc.)
-    # and call mark_model_downloaded() when done.
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    logger.info(
-        "Model '%s' not yet cached. It will be downloaded by the library on first use.",
-        name,
-    )
+    try:
+        cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if name in DEMUCS_CHECKPOINTS:
+            _ensure_demucs(name, cache_dir)
+        elif not (cache_dir / ".downloaded").is_file():
+            _print_license_notice(info)
+    except (OSError, ValueError, Timeout) as exc:
+        raise ModelDownloadError(name, str(exc)) from exc
     return cache_dir
 
 
-def mark_model_downloaded(name: str) -> None:
-    """
-    Write the `.downloaded` sentinel after a successful library-managed download.
-
-    Stage modules call this after the library has finished fetching weights,
-    so subsequent `ensure_model` calls skip the licence notice and log message.
-    """
-    settings = get_settings()
+def mark_model_downloaded(name: str, *, settings: Settings | None = None) -> None:
+    """Record a successful library-managed model download for the license notice."""
+    get_model_info(name)
+    settings = settings or get_settings()
     cache_dir = (settings.models_dir / name).resolve()
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    (cache_dir / ".downloaded").touch()
-    logger.info("Model '%s' marked as downloaded at %s.", name, cache_dir)
+    cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with atomic_output(cache_dir / ".downloaded"):
+        pass
 
 
 def _print_license_notice(info: ModelInfo) -> None:
