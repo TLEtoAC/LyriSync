@@ -37,7 +37,7 @@ karaoke media song.mp3 # validates and writes a normalized WAV in the job direct
 | 0 | Scaffold, tooling, documentation | ✅ Complete |
 | 1 | Media stage + job store | ✅ Complete |
 | 2 | Vocal separation (Demucs) | ✅ Complete |
-| 3 | Lyrics model + script utilities | 🔲 Pending |
+| 3 | Lyrics model + script utilities | ✅ Complete |
 | 4 | CTC forced alignment | 🔲 Pending |
 | 5 | Transliteration (romanization) | 🔲 Pending |
 | 6 | ASS subtitle generation | 🔲 Pending |

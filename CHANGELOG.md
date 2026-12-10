@@ -8,6 +8,11 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 3 | 2026-12-11] — Lyrics Parsing
+
+- UTF-8 lyrics are NFC-normalized and split at grapheme boundaries, preserving Indic joiners, blank lines, and stable word IDs.
+- Malayalam and Hindi require the selected original script while allowing Latin words within the lyrics.
+
 ## [Phase 2 | 2026-12-11] — Vocal Separation
 
 - Demucs separates normalized audio into matched vocal and instrumental stems. The two stems use a shared gain when attenuation is needed.
