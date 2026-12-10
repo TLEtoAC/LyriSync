@@ -26,6 +26,7 @@ DO NOT:
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -232,6 +233,8 @@ class Settings(BaseSettings):
 
     karaoke_lead_in_seconds: float = Field(
         default=1.0,
+        ge=0,
+        allow_inf_nan=False,
         description=(
             "Seconds before the first word of a lyric line that the line appears on screen. "
             "See DECISIONS.md § ASS centisecond drift."
@@ -240,6 +243,8 @@ class Settings(BaseSettings):
 
     karaoke_tail_seconds: float = Field(
         default=0.5,
+        ge=0,
+        allow_inf_nan=False,
         description="Seconds the last word of a lyric line stays on screen after it ends.",
     )
 
@@ -301,12 +306,41 @@ class Settings(BaseSettings):
     # Validators
     # -------------------------------------------------------------------------
 
+    @field_validator("output_video_resolution")
+    @classmethod
+    def validate_resolution(cls, value: str) -> str:
+        if not re.fullmatch(r"[0-9]{1,4}x[0-9]{1,4}", value):
+            raise ValueError("Use a video resolution in WxH format.")
+        width, height = (int(part) for part in value.split("x"))
+        if any(side < 2 or side > 7680 or side % 2 for side in (width, height)):
+            raise ValueError("Video dimensions must be even and within 2–7680 pixels.")
+        return f"{width}x{height}"
+
+    @property
+    def video_dimensions(self) -> tuple[int, int]:
+        width, height = self.output_video_resolution.split("x")
+        return int(width), int(height)
+
+    @field_validator("karaoke_sung_colour", "karaoke_unsung_colour", "karaoke_outline_colour")
+    @classmethod
+    def validate_ass_colour(cls, value: str) -> str:
+        if not re.fullmatch(r"&H[0-9a-fA-F]{8}", value):
+            raise ValueError("Use an ASS colour in &HAABBGGRR format.")
+        return value.upper()
+
+    @field_validator("karaoke_font_name")
+    @classmethod
+    def validate_font_name(cls, value: str) -> str:
+        if not value.strip() or any(character in value for character in ",\r\n\x00"):
+            raise ValueError("Use a font family name without commas or control characters.")
+        return value.strip()
+
     @field_validator("separator_device", "aligner_device")
     @classmethod
     def validate_device(cls, value: str) -> str:
         """Reject device strings that are not recognised to catch typos early."""
         allowed = {"auto", "cpu", "cuda"}
-        if value not in allowed and not value.startswith("cuda:"):
+        if value not in allowed and not re.fullmatch(r"cuda:[0-9]+", value):
             raise ValueError(f"Device '{value}' is not valid. Use one of {allowed} or 'cuda:<n>'.")
         return value
 

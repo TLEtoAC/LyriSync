@@ -8,6 +8,11 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 6 | 2026-12-11] — Karaoke Subtitles
+
+- ASS events use libass's absolute relative-onset tags and independently rounded word lengths.
+- Subtitle generation preserves silent gaps, clips adjacent events to avoid overlay collisions, and escapes literal text.
+
 ## [Phase 5 | 2026-12-11] — Romanization
 
 - Transliteration adapts IAST to Latin display text, with Malayalam chillu handling and conservative Hindi final schwa deletion.

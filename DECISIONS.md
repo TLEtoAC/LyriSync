@@ -135,8 +135,8 @@ kf_centiseconds = round(word.end * 100) - round(word.start * 100)
 ```
 (i.e., round absolute start and end times independently, then subtract).
 Never compute `\kf` by rounding `word.end - word.start` (that is the naive approach
-that accumulates drift).  If there is a gap between words, insert a silent `\k<gap_cs>`
-span.
+that accumulates drift).  Use libass's `\kt` tag to place each word at its rounded onset relative to the event.
+This preserves the lead-in and inter-word gaps.
 
 **Alternatives considered:**
 - Summing rounded durations: rejected; documented in this ADR as the specific anti-pattern.
@@ -144,8 +144,7 @@ span.
 
 **Consequences:**
 - `stages/subtitles.py` follows this formula exactly.
-- The unit test `test_subtitles.py::test_kf_no_drift` verifies that the sum of all `\kf`
-  spans equals the line duration within 1 centisecond tolerance.
+- The unit test `test_subtitles.py::test_kf_no_drift` verifies each word starts and ends at its independently rounded timestamp.
 
 ---
 
