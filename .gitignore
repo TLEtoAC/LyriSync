@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+.eggs/
+dist/
+build/
+.venv/
+venv/
+env/
+*.whl
+
+# Env / config overrides
+.env
+.env.*
+
+# Jobs / models / fonts (never commit)
+jobs/
+!backend/karaoke/jobs/
+models/
+fonts/*.ttf
+fonts/*.otf
+fonts/*.woff
+fonts/*.woff2
+
+# Output videos / audio stems (may be large)
+*.mp4
+*.wav
+*.mp3
+*.m4a
+*.flac
+!tests/fixtures/**/*.wav
+!tests/fixtures/**/*.mp3
+
+# Coverage
+.coverage
+coverage.xml
+htmlcov/
+
+# Mypy
+.mypy_cache/
+
+# Ruff
+.ruff_cache/
+
+# Pytest
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# Docker layer cache / build
+docker/.buildx-cache/
+
+# Node (frontend)
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

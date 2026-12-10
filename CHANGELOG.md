@@ -1,0 +1,74 @@
+# CHANGELOG.md — Karaoke Forge
+
+All notable changes to this project are documented here.
+Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref)`
+
+> **TODO/FIXME cross-references:** every `TODO(Phase N)` or `FIXME(Phase N)` tag in source
+> code must have a corresponding entry in this file so nothing gets lost between phases.
+
+---
+
+## [Phase 0 | 2026-11-29] — Scaffold, Tooling, Documentation Skeleton
+
+**Lead:** Packaging & Config Engineer + Architect (ADRs)
+**Reviewer:** Red Team (pending — Phase 0 is the baseline; Red Team review begins Phase 1)
+
+### Added
+- **Repo layout:** `karaoke-forge/` with subdirectories matching the architecture
+  diagram in FLOW.md: `backend/karaoke/{domain,stages,jobs,api}`, `frontend/`,
+  `benchmark/`, `docker/`, `.github/workflows/`.
+- **`pyproject.toml`:** full dependency list with per-dependency licence annotations;
+  `[dev]`, `[gpu]`, `[cpu]`, `[asr]` extras; ruff, mypy, pytest config.
+- **`karaoke/config.py`:** typed `Settings` via Pydantic `BaseSettings`; every setting
+  has a description and environment-variable override; `get_settings()` cached with
+  `@lru_cache`. (→ DECISIONS.md ADR-07: no hard-coded paths)
+- **`karaoke/errors.py`:** two-tier error hierarchy (`KaraokeUserError` /
+  `KaraokeInternalError`), stage-specific subclasses, `JobCancelledError`,
+  `FontCheckError`, `ModelDownloadError`.
+- **`karaoke/models_registry.py`:** `ModelInfo` dataclass, `_REGISTRY` with Demucs,
+  MMS aligner, faster-whisper entries; `ensure_model()` and `mark_model_downloaded()`
+  stubs; licence notice printer; JSON manifest writer.
+  (→ DECISIONS.md ADR-10: model licence handling)
+- **`karaoke/domain/types.py`:** `Language`, `JobStatus`, `LyricWord`, `LyricLine`,
+  `AlignedWord`, `AlignedLine`, `RomanizedWord`, `RomanizedLine` dataclasses.
+- **`karaoke/domain/scripts.py`:** stub with `Script` enum, `normalize_text`,
+  `detect_script`, `grapheme_split` (all `TODO(Phase 3)`).
+- **`karaoke/pipeline.py`:** stub `run_pipeline()` signature (`TODO(Phase 7)`).
+- **`karaoke/stages/*.py`:** stubs for all 8 stage modules.
+- **`karaoke/jobs/{store,queue,worker}.py`:** stubs (`TODO Phase 1/8`).
+- **`karaoke/api/{app,routes_jobs,schemas}.py`:** minimal FastAPI app with `/health`;
+  route stubs (`TODO Phase 8`).
+- **`karaoke/cli.py`:** `karaoke --help`, `version`, `licenses`, `check`, `media`
+  stub, `run` stub, `serve` stub.
+- **`tests/unit/test_config.py`:** tests for defaults and env-override behaviour.
+- **`tests/unit/test_errors.py`:** tests for error hierarchy and `to_dict()`.
+- **`.github/workflows/ci.yml`:** lint (ruff), type-check (mypy), unit tests (pytest).
+- **Five knowledge artifacts:** `CHANGELOG.md`, `DECISIONS.md`, `FLOW.md`,
+  `DOCUMENTATION.md`, `LEARN.md` — all with initial content.
+- **`README.md`**, **`LICENSE`** (MIT), **`THIRD_PARTY_LICENSES.md`** stub.
+
+### TODOs logged (all cross-referenced to source)
+| Tag | File | Phase |
+|-----|------|-------|
+| TODO(Phase 1) | `jobs/store.py` | 1 |
+| TODO(Phase 2) | `models_registry.py` — Demucs download | 2 |
+| TODO(Phase 3) | `domain/scripts.py` — normalize_text, detect_script, grapheme_split | 3 |
+| TODO(Phase 4) | `models_registry.py` — MMS download | 4 |
+| TODO(Phase 7) | `pipeline.py` — run_pipeline | 7 |
+| TODO(Phase 7) | `cli.py` — font self-check in `check` | 7 |
+| TODO(Phase 8) | `api/app.py` — routers, CORS, exception handlers | 8 |
+| TODO(Phase 8) | `jobs/queue.py` — enqueue, cancel, status | 8 |
+| TODO(Phase 10) | `models_registry.py` — faster-whisper download | 10 |
+
+### ADRs recorded (Phase 0)
+See DECISIONS.md for full ADR text:
+- ADR-01: Original script is alignment source of truth; romanization is display-only.
+- ADR-02: Per-word transliteration to keep timestamps attached.
+- ADR-03: Separator choice — Demucs `htdemucs_ft` default.
+- ADR-04: Aligner choice — `ctc-forced-aligner` with MMS weights.
+- ADR-05: `\kf` timing computed from absolute times (no cumulative drift).
+- ADR-06: RQ + single-concurrency worker; filesystem job store; no DB in V1.
+- ADR-07: No hard-coded paths, ports, or model names — all via `config.py`.
+- ADR-08: Why Malayalam ASR is deferred to post-V1.
+- ADR-09: `shell=False` for all FFmpeg calls; internally generated filenames.
+- ADR-10: Model licence handling — runtime download, notice, `THIRD_PARTY_LICENSES.md`.
