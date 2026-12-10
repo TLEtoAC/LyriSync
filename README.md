@@ -40,6 +40,14 @@ the command with `--resume JOB_ID` using the ID printed by the CLI. Use
 
 ---
 
+## Run the web interface locally
+
+Run Redis on the configured address, then start `karaoke serve --host 127.0.0.1`
+and `karaoke worker` in separate terminals with the backend environment activated.
+From `frontend/`, run `npm ci` and `npm run dev`. Open the URL printed by Vite.
+The UI uploads media, streams job progress, previews and downloads the video,
+and rerenders edits to spelling or timing.
+
 ## Project status
 
 | Phase | Description | Status |
@@ -53,7 +61,7 @@ the command with `--resume JOB_ID` using the ID printed by the CLI. Use
 | 6 | ASS subtitle generation | ✅ Complete |
 | 7 | Render + CLI milestone | ✅ Complete |
 | 8 | Job queue + API | ✅ Complete |
-| 9 | React frontend | 🔲 Pending |
+| 9 | React frontend | ✅ Complete |
 | 10 | Hindi ASR assist | 🔲 Pending |
 | 11 | Docker packaging + benchmark | 🔲 Pending |
 

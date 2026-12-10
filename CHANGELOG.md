@@ -8,6 +8,11 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 9 | 2026-12-11] — Web Interface
+
+- The React interface supports drag-and-drop upload, original-script lyrics, guide vocals, job progress and cancellation.
+- The preview links to the timed word editor, including low-confidence flags, seek controls, timing edits, and MP4 download.
+
 ## [Phase 8 | 2026-12-11] — Redis Queue and Job API
 
 - The API accepts multipart jobs, publishes state via status and SSE, and serves the final video with byte-range support.
