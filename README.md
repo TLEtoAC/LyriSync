@@ -48,6 +48,15 @@ From `frontend/`, run `npm ci` and `npm run dev`. Open the URL printed by Vite.
 The UI uploads media, streams job progress, previews and downloads the video,
 and rerenders edits to spelling or timing.
 
+## Run with Docker
+
+```bash
+docker compose -f docker/compose.yml up --build -d
+```
+
+Open `http://127.0.0.1:8080`. See [setup and operation](DOCUMENTATION.md) for
+model storage, the API, and a lightweight development build.
+
 ## Optional Hindi draft
 
 Install with `pip install -e '.[asr]'`, then run
@@ -69,7 +78,7 @@ Review the draft before using it as karaoke lyrics.
 | 8 | Job queue + API | ✅ Complete |
 | 9 | React frontend | ✅ Complete |
 | 10 | Hindi ASR assist | ✅ Complete |
-| 11 | Docker packaging + benchmark | 🔲 Pending |
+| 11 | Docker packaging + benchmark | ✅ Complete |
 
 ---
 

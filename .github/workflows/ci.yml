@@ -1,61 +1,49 @@
-name: CI — Lint, Type-check, Unit Tests
+name: CI
 
 on:
   push:
-    branches: ["main", "dev", "phase-*"]
+    branches: ["main", "master", "dev", "phase-*"]
   pull_request:
-    branches: ["main"]
-
-defaults:
-  run:
-    working-directory: backend
 
 jobs:
-  lint:
-    name: Lint (ruff)
+  backend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install ruff
-        run: pip install ruff
-      - name: Run ruff linter
-        run: ruff check karaoke tests
-      - name: Run ruff formatter check
-        run: ruff format --check karaoke tests
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fontconfig fonts-dejavu-core redis-server
+          pip install -e ".[dev]"
+      - run: ruff check karaoke tests ../benchmark
+      - run: ruff format --check karaoke tests ../benchmark
+      - run: mypy karaoke ../benchmark
+      - name: Run backend tests
+        run: pytest --cov=karaoke --cov-report=xml -q
 
-  typecheck:
-    name: Type-check (mypy)
+  frontend:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
-      - name: Install package with dev extras
-        run: pip install -e ".[dev]"
-      - name: Run mypy
-        run: mypy karaoke --ignore-missing-imports
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
 
-  unit-tests:
-    name: Unit tests (pytest)
+  compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install package with dev extras
-        run: pip install -e ".[dev]"
-      - name: Run unit tests
-        # -m unit: only run tests marked as `unit` (fast, no ML models).
-        # Slow tests (marked `slow`) are excluded so CI stays under 2 minutes.
-        run: pytest -m unit --cov=karaoke --cov-report=xml -v
-      - name: Upload coverage
-        uses: codecov/codecov-action@v4
-        with:
-          files: backend/coverage.xml
-          flags: unit
-        continue-on-error: true  # Don't fail CI if Codecov is unavailable.
+      - run: docker compose -f docker/compose.yml config --quiet

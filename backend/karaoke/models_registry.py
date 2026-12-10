@@ -180,6 +180,13 @@ DEMUCS_CHECKPOINTS = {
         "04573f0d-f3cf25b2.th",
     ),
 }
+_DEMUCS_SHA256 = {
+    "955717e8-8726e21a.th": "8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4",
+    "f7e0c4bc-ba3fe64a.th": "ba3fe64ae8ef66ac9a4857222ce48efbdc5eb3ad375cb79dd13debee5aaa4066",
+    "d12395a8-e57c48e6.th": "e57c48e6b0e38af4f7118d7bd08c49f0a0c0edf7d09143bdd902ea0d237303e6",
+    "92cfc3b6-ef3bcb9c.th": "ef3bcb9c8b40d14ae5d51b6db2587339cc12c6b77c0be151ce6d69002e087bf2",
+    "04573f0d-f3cf25b2.th": "f3cf25b222c4eed7cd49dd8b2c9597d50c18bd154090f7b919cfa5f93cf22c49",
+}
 DEMUCS_URL = "https://dl.fbaipublicfiles.com/demucs/hybrid_transformer/"
 
 MMS_REPOSITORY = "MahmoudAshraf/mms-300m-1130-forced-aligner"
@@ -242,7 +249,7 @@ def _valid_checkpoint(path: Path, checksum: str) -> bool:
     if not path.is_file():
         return False
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest().startswith(checksum)
+        return hashlib.file_digest(stream, "sha256").hexdigest() == checksum
 
 
 def _ensure_demucs(name: str, cache_dir: Path) -> None:
@@ -250,7 +257,7 @@ def _ensure_demucs(name: str, cache_dir: Path) -> None:
     with FileLock(str(cache_dir / ".lock"), timeout=600):
         for filename in checkpoints:
             output = cache_dir / filename
-            checksum = filename.removesuffix(".th").split("-")[1]
+            checksum = _DEMUCS_SHA256[filename]
             if _valid_checkpoint(output, checksum):
                 continue
             logger.info("Downloading Demucs checkpoint %s", filename)
@@ -343,7 +350,14 @@ def write_license_manifest(output_path: Path) -> None:
                     "files": _HUB_MODELS[info.name][2],
                 }
                 if info.name in _HUB_MODELS
-                else {"source": DEMUCS_URL, "files": DEMUCS_CHECKPOINTS[info.name]}
+                else {
+                    "source": DEMUCS_URL,
+                    "files": DEMUCS_CHECKPOINTS[info.name],
+                    "sha256": {
+                        filename: _DEMUCS_SHA256[filename]
+                        for filename in DEMUCS_CHECKPOINTS[info.name]
+                    },
+                }
             ),
         }
         for info in _REGISTRY.values()

@@ -145,14 +145,6 @@ class Settings(BaseSettings):
         ),
     )
 
-    separator_batch_size: int = Field(
-        default=1,
-        description=(
-            "Batch size for Demucs. Increase on high-VRAM GPUs for faster separation; "
-            "reduce if you see CUDA out-of-memory errors."
-        ),
-    )
-
     # -------------------------------------------------------------------------
     # 4. Alignment
     # -------------------------------------------------------------------------
@@ -284,10 +276,7 @@ class Settings(BaseSettings):
     job_ttl_seconds: int = Field(
         default=86_400,  # 24 hours
         gt=0,
-        description=(
-            "Seconds after completion before a job directory and its artifacts "
-            "are eligible for deletion by the cleanup task."
-        ),
+        description=("Seconds Redis retains completed or failed job results."),
     )
 
     # -------------------------------------------------------------------------

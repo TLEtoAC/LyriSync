@@ -8,6 +8,12 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 11 | 2026-12-11] — Packaging and Validation
+
+- Added a local Docker Compose stack with isolated API, worker, Redis, and web services, persistent model and job volumes, and a CPU dependency constraints file.
+- Added benchmark reports for runtime, resume, confidence flags, and independently annotated word boundaries.
+- Expanded CI to cover the production frontend build, Compose validation, and backend integration, concurrency, and input limits. Recorded model and font provenance and documented setup.
+
 ## [Phase 10 | 2026-12-11] — Optional Hindi Draft Transcription
 
 - `karaoke transcribe` uses a pinned Whisper medium checkpoint to produce a reviewable Hindi draft.

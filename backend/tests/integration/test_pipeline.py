@@ -111,14 +111,30 @@ def test_cli_renders_highlighting_and_resumes_after_edit(
             (job / name).stat().st_mtime_ns
             for name in ("vocals.wav", "instrumental.wav", "alignment.json")
         ]
-        render = run_pipeline(job, media, lyrics, Language.HINDI, overrides={(0, 0): "aaj!"})
+        render = run_pipeline(
+            job,
+            media,
+            lyrics,
+            Language.HINDI,
+            overrides={(0, 0): "aaj!"},
+            timing_overrides={(0, 0): (0.5, 1.2)},
+        )
+        assert _yellow_pixels(render, "0.2") == 0
+        assert _yellow_pixels(render, "0.9") > 0
         assert stems == [
             (job / name).stat().st_mtime_ns
             for name in ("vocals.wav", "instrumental.wav", "alignment.json")
         ]
         assert "aaj!" in (job / "karaoke.ass").read_text()
         render.write_bytes(b"partial")
-        rebuilt = run_pipeline(job, media, lyrics, Language.HINDI, overrides={(0, 0): "aaj!"})
+        rebuilt = run_pipeline(
+            job,
+            media,
+            lyrics,
+            Language.HINDI,
+            overrides={(0, 0): "aaj!"},
+            timing_overrides={(0, 0): (0.5, 1.2)},
+        )
         assert rebuilt.stat().st_size > 7
     finally:
         get_settings.cache_clear()

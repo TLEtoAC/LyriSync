@@ -36,6 +36,14 @@ provides a different API.
 | Vite | [MIT](https://github.com/vitejs/vite/blob/main/LICENSE) |
 | Lucide | [ISC](https://github.com/lucide-icons/lucide/blob/main/LICENSE) |
 | NGINX | [BSD-2-Clause](https://nginx.org/LICENSE) |
+| Typer and Rich | MIT. [Typer](https://github.com/fastapi/typer), [Rich](https://github.com/Textualize/rich) |
+| pydantic-settings | [MIT](https://github.com/pydantic/pydantic-settings) |
+| python-multipart, aiofiles | Apache-2.0. [python-multipart](https://github.com/Kludex/python-multipart), [aiofiles](https://github.com/Tinche/aiofiles) |
+| regex, unicodedata2 | Apache-2.0 with CNRI-Python for regex. [regex](https://pypi.org/project/regex/), [unicodedata2](https://pypi.org/project/unicodedata2/) |
+| HTTPX and sse-starlette | BSD-3-Clause. [HTTPX](https://github.com/encode/httpx), [sse-starlette](https://github.com/sysid/sse-starlette) |
+| filelock | [MIT](https://pypi.org/project/filelock/) |
+| TorchCodec | [BSD-3-Clause](https://github.com/pytorch/torchcodec) |
+| Hugging Face Hub and Transformers | Apache-2.0. [Hub client](https://github.com/huggingface/huggingface_hub), [Transformers](https://github.com/huggingface/transformers) |
 
 Frontend versions are recorded in `frontend/package-lock.json`. Selected CPU
 model runtime versions are in `docker/constraints-cpu.txt`.

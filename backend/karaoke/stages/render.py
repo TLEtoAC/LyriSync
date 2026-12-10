@@ -22,18 +22,23 @@ def configured_fonts(settings: Settings) -> list[Path]:
         for path in folder.glob("*")
         if path.is_file() and path.suffix.lower() in {".ttf", ".otf", ".ttc"}
     )
+    if not candidates:
+        raise FontCheckError(settings.karaoke_font_name, str(folder))
     try:
-        for path in candidates:
-            families = run_media_tool(
-                ["fc-scan", "--format", "%{family}\\n", str(path)],
-                timeout=settings.media_probe_timeout_seconds,
-            ).decode(errors="replace")
+        entries = run_media_tool(
+            ["fc-scan", "--format", "%{file}\t%{family}\n", *(str(path) for path in candidates)],
+            timeout=settings.media_probe_timeout_seconds,
+        ).decode(errors="replace")
+        selected = set()
+        for entry in entries.splitlines():
+            filename, _, families = entry.rpartition("\t")
             if settings.karaoke_font_name.casefold() in {
-                name.strip().casefold()
-                for family in families.splitlines()
-                for name in family.split(",")
+                family.strip().casefold() for family in families.split(",")
             }:
-                return candidates
+                selected.add(Path(filename))
+        matches = [path for path in candidates if path in selected]
+        if matches:
+            return matches
     except FileNotFoundError as exc:
         raise RenderError("Install fontconfig to verify the configured subtitle font.") from exc
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:

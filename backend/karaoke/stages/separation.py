@@ -7,7 +7,7 @@ import wave
 from pathlib import Path
 
 from karaoke.config import Settings
-from karaoke.errors import MediaError, SeparationError
+from karaoke.errors import KaraokeUserError, SeparationError, Stage
 from karaoke.jobs.store import atomic_output
 from karaoke.models_registry import DEMUCS_CHECKPOINTS, ensure_model
 from karaoke.stages.media import CHANNELS, SAMPLE_RATE, wav_duration
@@ -31,8 +31,9 @@ def separate_audio(source: Path, vocals: Path, instrumental: Path, settings: Set
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     if device == "cpu" and wav_duration(source) > settings.cpu_duration_cap_seconds:
-        raise MediaError(
+        raise KaraokeUserError(
             f"CPU separation is limited to {settings.cpu_duration_cap_seconds} seconds.",
+            stage=Stage.SEPARATION,
             hint="Use a shorter clip, GPU, or increase KARAOKE_CPU_DURATION_CAP_SECONDS.",
         )
     model = settings.separator_model

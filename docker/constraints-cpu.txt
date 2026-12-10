@@ -1,0 +1,8 @@
+# Selected model runtime versions. The aligner source and model revisions are
+# pinned in pyproject.toml and models_registry.py.
+demucs==4.1.0
+faster-whisper==1.2.1
+huggingface-hub==2.7.0
+torch==2.15.0
+torchcodec==1.0.0
+transformers==5.27.0

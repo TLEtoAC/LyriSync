@@ -1,0 +1,61 @@
+x-backend: &backend
+  image: karaoke-forge-backend:local
+  environment:
+    KARAOKE_REDIS_URL: redis://redis:6379/0
+    KARAOKE_FAST_FAKE_MODE: ${KARAOKE_FAST_FAKE_MODE:-false}
+    KARAOKE_OUTPUT_VIDEO_RESOLUTION: ${KARAOKE_OUTPUT_VIDEO_RESOLUTION:-1920x1080}
+    KARAOKE_ENABLE_ASR_ASSIST: ${KARAOKE_ENABLE_ASR_ASSIST:-false}
+    OMP_NUM_THREADS: ${OMP_NUM_THREADS:-4}
+  volumes:
+    - jobs:/data/jobs
+    - models:/data/models
+
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+  api:
+    <<: *backend
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        KARAOKE_EXTRAS: ${KARAOKE_EXTRAS:-cpu}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    <<: *backend
+    command: ["karaoke", "worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${KARAOKE_WEB_PORT:-8080}:8080"
+
+volumes:
+  jobs:
+  models:
+  queue:
