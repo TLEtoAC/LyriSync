@@ -265,20 +265,10 @@ update models independently.
 
 ---
 
-## ADR-11: Romanization scheme choice — DEFERRED to Phase 5 evaluation
+## ADR-11 — Romanization scheme
 
-**Phase:** 0
-**Status:** Open — will be resolved in Phase 5
+Phase 5 uses IAST through `indic-transliteration`, with display rules for long vowels, Malayalam chillu letters and ഴ, and Hindi word-final inherent schwa. IAST provided readable intermediate output for the fixture words. ITRANS and Harvard-Kyoto use capital letters and symbols to distinguish several of the same sounds. The fixture suite checks the chosen display spelling. It does not measure pronunciation accuracy.
 
-**Context:**
-No single romanization library handles Malayalam chillu letters, "zh" sounds, final vowel
-elision, and Hindi schwa deletion consistently.  Candidates: `indic-transliteration`
-(various schemes), AI4Bharat IndicXlit (ML-based), custom rule layer.
+The adapter uses the stable word ID for display overrides and preserves alignment timing. Medial Hindi schwa and pronunciation exceptions may need a display edit. IndicXlit remains a possible alternative if a future evaluation shows enough improvement to justify another model dependency.
 
-**Decision:**
-Phase 5 will evaluate all candidates against a fixed golden word list (including schwa
-cases for Hindi and chillu/conjunct cases for Malayalam) and record the result here.
-
-**Consequences:**
-- `stages/transliteration.py` is a stub until Phase 5.
-- The golden word list lives in `tests/fixtures/romanization/`.
+See `backend/tests/fixtures/romanization/golden.tsv` for the regression samples.

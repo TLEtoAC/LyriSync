@@ -8,6 +8,11 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 5 | 2026-12-11] — Romanization
+
+- Transliteration adapts IAST to Latin display text, with Malayalam chillu handling and conservative Hindi final schwa deletion.
+- Latin words pass through, and per-word display overrides preserve source text and timing.
+
 ## [Phase 4 | 2026-12-11] — Forced Alignment
 
 - Pinned the MMS checkpoint and aligner implementation. The cache uses the Safetensors model artifact.
