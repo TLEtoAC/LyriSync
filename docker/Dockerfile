@@ -1,9 +1,11 @@
 FROM python:3.11-slim-bookworm AS builder
 ARG KARAOKE_EXTRAS=cpu
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential git \
-    && rm -rf /var/lib/apt/lists/*
+RUN if [ "$KARAOKE_EXTRAS" != dev ]; then \
+        apt-get update \
+        && apt-get install -y --no-install-recommends build-essential git \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 WORKDIR /src
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
@@ -11,8 +13,12 @@ ENV PATH="/opt/venv/bin:${PATH}"
 COPY docker/constraints-cpu.txt /tmp/constraints.txt
 COPY backend/README.md backend/pyproject.toml ./
 COPY backend/karaoke ./karaoke
-RUN pip install --no-cache-dir --constraint /tmp/constraints.txt \
-    --extra-index-url https://download.pytorch.org/whl/cpu ".[$KARAOKE_EXTRAS]"
+RUN if [ "$KARAOKE_EXTRAS" = dev ]; then \
+        pip install --no-cache-dir '.[dev]'; \
+    else \
+        pip install --no-cache-dir --constraint /tmp/constraints.txt \
+            --extra-index-url https://download.pytorch.org/whl/cpu ".[$KARAOKE_EXTRAS]"; \
+    fi
 
 FROM python:3.11-slim-bookworm
 RUN apt-get update \

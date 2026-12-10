@@ -24,6 +24,7 @@ services:
 
   api:
     <<: *backend
+    pull_policy: build
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -40,6 +41,7 @@ services:
 
   worker:
     <<: *backend
+    pull_policy: never
     command: ["karaoke", "worker"]
     depends_on:
       api:
