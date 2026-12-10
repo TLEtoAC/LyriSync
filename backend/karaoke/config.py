@@ -275,8 +275,15 @@ class Settings(BaseSettings):
         description="RQ queue name. Worker and API must use the same value.",
     )
 
+    rq_job_timeout_seconds: int = Field(default=3600, gt=0)
+
+    api_cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
+
     job_ttl_seconds: int = Field(
         default=86_400,  # 24 hours
+        gt=0,
         description=(
             "Seconds after completion before a job directory and its artifacts "
             "are eligible for deletion by the cleanup task."

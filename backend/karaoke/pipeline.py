@@ -23,7 +23,7 @@ from karaoke.errors import (
     KaraokeUserError,
     Stage,
 )
-from karaoke.jobs.store import atomic_output, write_json
+from karaoke.jobs.store import atomic_output, control_lock, write_json
 from karaoke.models_registry import DEMUCS_CHECKPOINTS, MMS_REVISION
 from karaoke.stages.alignment import align_lyrics
 from karaoke.stages.lyrics import load_lyrics
@@ -31,7 +31,7 @@ from karaoke.stages.media import extract_audio, validate_media, wav_duration
 from karaoke.stages.render import check_render_environment, render_video
 from karaoke.stages.separation import separate_audio
 from karaoke.stages.subtitles import write_subtitles
-from karaoke.stages.transliteration import WordKey, romanize_lines
+from karaoke.stages.transliteration import WordKey, apply_timing_edits, romanize_lines
 
 OUTPUT_FILENAME = "song_karaoke.mp4"
 logger = logging.getLogger(__name__)
@@ -132,6 +132,7 @@ def run_pipeline(
     settings: Settings | None = None,
     guide_vocal: float | None = None,
     overrides: Mapping[WordKey, str] | None = None,
+    timing_overrides: Mapping[WordKey, tuple[float, float]] | None = None,
 ) -> Path:
     """Run the same seven stages for a local CLI job or queued worker."""
     settings = settings or get_settings()
@@ -147,11 +148,19 @@ def run_pipeline(
             run.state.update(language=language.value, fake_mode=settings.fast_fake_mode)
             try:
                 result = _run_stages(
-                    run, audio_path, lyrics_path, language, settings, guide, overrides or {}
+                    run,
+                    audio_path,
+                    lyrics_path,
+                    language,
+                    settings,
+                    guide,
+                    overrides or {},
+                    timing_overrides or {},
                 )
-                run.check_cancel()
-                run.state.update(status=JobStatus.DONE.value, stage=None, output=result.name)
-                run.save()
+                with control_lock(job_dir):
+                    run.check_cancel()
+                    run.state.update(status=JobStatus.DONE.value, stage=None, output=result.name)
+                    run.save()
                 if progress_callback is not None:
                     progress_callback("done", 1)
                 return result
@@ -182,6 +191,7 @@ def _run_stages(
     settings: Settings,
     guide: float,
     overrides: Mapping[WordKey, str],
+    timing_overrides: Mapping[WordKey, tuple[float, float]],
 ) -> Path:
     run.check_cancel()
     folder = run.folder
@@ -240,18 +250,23 @@ def _run_stages(
             alignment_json, _ALIGNMENT.dump_python(align_lyrics(vocals, parsed, language, settings))
         ),
     )
+
+    def write_romanization() -> None:
+        lines = romanize_lines(
+            _ALIGNMENT.validate_json(alignment_json.read_bytes()), language, overrides
+        )
+        edited = apply_timing_edits(lines, timing_overrides, duration)
+        write_json(romanization_json, _ROMANIZATION.dump_python(edited))
+
     romanization_id = run.stage(
         Stage.TRANSLITERATION,
-        [alignment_id, sorted((line, word, text) for (line, word), text in overrides.items())],
+        [
+            alignment_id,
+            sorted((line, word, text) for (line, word), text in overrides.items()),
+            sorted((line, word, timing) for (line, word), timing in timing_overrides.items()),
+        ],
         [romanization_json],
-        lambda: write_json(
-            romanization_json,
-            _ROMANIZATION.dump_python(
-                romanize_lines(
-                    _ALIGNMENT.validate_json(alignment_json.read_bytes()), language, overrides
-                )
-            ),
-        ),
+        write_romanization,
     )
     subtitle_id = run.stage(
         Stage.SUBTITLES,

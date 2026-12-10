@@ -7,9 +7,12 @@ import os
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+
+from filelock import FileLock
 
 from karaoke.config import get_settings
 from karaoke.domain.types import JobStatus
@@ -44,6 +47,11 @@ def write_json(path: Path, data: Any) -> None:
         )
 
 
+def control_lock(folder: Path) -> FileLock:
+    """Serialize job dispatch and cancellation without holding the execution lock."""
+    return FileLock(str(folder / ".control.lock"), timeout=10)
+
+
 def job_path(job_id: UUID) -> Path:
     return get_settings().jobs_dir.resolve() / str(job_id)
 
@@ -55,7 +63,12 @@ def create_job_dir(job_id: UUID) -> Path:
     try:
         write_state(
             job_id,
-            {"job_id": str(job_id), "status": JobStatus.PENDING.value, "stages_completed": []},
+            {
+                "job_id": str(job_id),
+                "status": JobStatus.PENDING.value,
+                "stages_completed": [],
+                "created_at": datetime.now(UTC).isoformat(),
+            },
         )
     except BaseException:
         folder.rmdir()

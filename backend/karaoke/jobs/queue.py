@@ -1,29 +1,31 @@
-"""
-karaoke/jobs/queue.py
----------------------
-RQ enqueue, cancel, and status helpers.
-
-Stub — Phase 8 implementation.
-
-TODO(Phase 8): implement enqueue_job, cancel_job, job_status.
-"""
+"""Connect API dispatch and the worker through Redis Queue."""
 
 from __future__ import annotations
 
-from typing import Any
 from uuid import UUID
 
+from redis import Redis
+from rq import Queue
+from rq.serializers import JSONSerializer
 
-def enqueue_job(job_id: UUID, **kwargs: Any) -> None:
-    """Enqueue a pipeline job in the RQ queue."""
-    raise NotImplementedError("TODO(Phase 8): enqueue_job")
-
-
-def cancel_job(job_id: UUID) -> None:
-    """Signal an in-progress or queued job to cancel."""
-    raise NotImplementedError("TODO(Phase 8): cancel_job")
+from karaoke.config import Settings, get_settings
 
 
-def job_status(job_id: UUID) -> dict[str, Any]:
-    """Return the current RQ status for a job."""
-    raise NotImplementedError("TODO(Phase 8): job_status")
+def redis_connection(settings: Settings | None = None) -> Redis[bytes]:
+    settings = settings or get_settings()
+    return Redis.from_url(settings.redis_url, socket_connect_timeout=3)
+
+
+def enqueue_job(job_id: UUID, dispatch_id: str) -> None:
+    settings = get_settings()
+    with redis_connection(settings) as connection:
+        queue = Queue(settings.rq_queue_name, connection=connection, serializer=JSONSerializer)
+        queue.enqueue(
+            "karaoke.jobs.worker.process_job",
+            str(job_id),
+            dispatch_id,
+            job_id=dispatch_id,
+            job_timeout=settings.rq_job_timeout_seconds,
+            result_ttl=settings.job_ttl_seconds,
+            failure_ttl=settings.job_ttl_seconds,
+        )

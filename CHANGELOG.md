@@ -8,6 +8,12 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Phase 8 | 2026-12-11] — Redis Queue and Job API
+
+- The API accepts multipart jobs, publishes state via status and SSE, and serves the final video with byte-range support.
+- A separate RQ worker runs the shared pipeline. Pending jobs cancel immediately, active FFmpeg commands stop on cancellation, and model stages check cancellation at stage boundaries.
+- Lyrics review accepts display and timing corrections and queues a rerender without recomputing verified stems and alignment.
+
 ## [Phase 7 | 2026-12-11] — Runnable Karaoke CLI
 
 - `karaoke run` connects all seven stages, verifies the subtitle font, and exports an H.264/AAC MP4, with optional guide vocals.

@@ -52,7 +52,7 @@ the command with `--resume JOB_ID` using the ID printed by the CLI. Use
 | 5 | Transliteration (romanization) | ✅ Complete |
 | 6 | ASS subtitle generation | ✅ Complete |
 | 7 | Render + CLI milestone | ✅ Complete |
-| 8 | Job queue + API | 🔲 Pending |
+| 8 | Job queue + API | ✅ Complete |
 | 9 | React frontend | 🔲 Pending |
 | 10 | Hindi ASR assist | 🔲 Pending |
 | 11 | Docker packaging + benchmark | 🔲 Pending |

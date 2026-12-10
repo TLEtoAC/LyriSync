@@ -221,7 +221,7 @@ def run(
 
 
 # ---------------------------------------------------------------------------
-# karaoke serve  (Phase 8 — stub until then)
+# karaoke serve and worker
 # ---------------------------------------------------------------------------
 
 
@@ -234,7 +234,6 @@ def serve(
     """
     Start the Karaoke Forge API server (FastAPI + uvicorn).
 
-    TODO(Phase 8): add worker-check, Redis-check on startup.
     """
     try:
         import uvicorn
@@ -249,6 +248,20 @@ def serve(
         port=port,
         reload=reload,
     )
+
+
+@app.command()
+def worker() -> None:
+    """Run the Redis-backed karaoke worker."""
+    from redis.exceptions import RedisError
+
+    from karaoke.jobs.worker import run_worker
+
+    try:
+        run_worker()
+    except RedisError as exc:
+        err_console.print(f"Could not connect to Redis: {exc}", markup=False)
+        raise typer.Exit(1) from exc
 
 
 # ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import cast
 
 from indic_transliteration import sanscript
@@ -88,3 +89,25 @@ def romanize_lines(
             "A display edit refers to a word that is missing from the current lyrics."
         )
     return result
+
+
+def apply_timing_edits(
+    lines: list[RomanizedLine], edits: Mapping[WordKey, tuple[float, float]], duration: float
+) -> list[RomanizedLine]:
+    remaining = dict(edits)
+    previous_end = 0.0
+    revised = []
+    for line in lines:
+        words = []
+        for word in line.words:
+            start, end = remaining.pop((word.line_index, word.word_index), (word.start, word.end))
+            if not 0 <= previous_end <= start < end <= duration:
+                raise LyricsError(
+                    f"Edited timings overlap or exceed the audio on line {line.line_index + 1}."
+                )
+            words.append(replace(word, start=start, end=end))
+            previous_end = end
+        revised.append(replace(line, words=words))
+    if remaining:
+        raise LyricsError("A timing edit refers to a word that is missing from the current lyrics.")
+    return revised
