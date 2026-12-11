@@ -38,7 +38,7 @@ class Language(str, Enum):
     """
     Supported language codes (ISO 639-1).
 
-    Restricted to the two languages supported in V1.  Adding a new language
+    Supports Malayalam, Hindi, and English.  Adding a new language
     requires: (1) adding an entry here, (2) adding ISO 639-3 mapping in
     stages/alignment.py, (3) adding a Romanizer in stages/transliteration.py,
     and (4) updating DOCUMENTATION.md § Supported Languages.
@@ -46,6 +46,7 @@ class Language(str, Enum):
 
     MALAYALAM = "ml"
     HINDI = "hi"
+    ENGLISH = "en"
 
     def to_iso639_3(self) -> str:
         """
@@ -57,6 +58,7 @@ class Language(str, Enum):
         mapping = {
             Language.MALAYALAM: "mal",
             Language.HINDI: "hin",
+            Language.ENGLISH: "eng",
         }
         return mapping[self]
 

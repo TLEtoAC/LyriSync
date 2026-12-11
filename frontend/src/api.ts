@@ -1,4 +1,4 @@
-export type Language = 'hi' | 'ml';
+export type Language = 'hi' | 'ml' | 'en';
 export type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface Job {
@@ -11,6 +11,7 @@ export interface Job {
   stages_completed: string[];
   error: { message?: string; hint?: string } | null;
   fake_mode: boolean;
+  auto_lyrics: boolean;
 }
 
 export interface Word {

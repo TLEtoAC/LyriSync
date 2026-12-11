@@ -41,7 +41,7 @@ WordKey = tuple[int, int]
 
 
 def romanize_word(text: str, language: Language) -> str:
-    if Script(language.value) not in scripts_in(text):
+    if language == Language.ENGLISH or Script(language.value) not in scripts_in(text):
         return text
     source = text.replace("\u200d", "").replace("\u200c", "")
     if language == Language.MALAYALAM:

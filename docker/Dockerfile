@@ -1,5 +1,7 @@
+FROM node:24-bookworm-slim AS js-runtime
+
 FROM python:3.11-slim-bookworm AS builder
-ARG KARAOKE_EXTRAS=cpu
+ARG KARAOKE_EXTRAS=cpu,asr
 
 RUN if [ "$KARAOKE_EXTRAS" != dev ]; then \
         apt-get update \
@@ -22,7 +24,7 @@ RUN if [ "$KARAOKE_EXTRAS" = dev ]; then \
 
 FROM python:3.11-slim-bookworm
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg fontconfig fonts-noto-core libgomp1 \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg fontconfig fonts-noto-core libgomp1 libstdc++6 \
     && install -d /opt/karaoke/fonts \
     && cp /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf /opt/karaoke/fonts/ \
     && rm -rf /var/lib/apt/lists/* \
@@ -30,6 +32,7 @@ RUN apt-get update \
     && install -d -o karaoke -g karaoke /data/jobs /data/models
 
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=js-runtime /usr/local/bin/node /usr/local/bin/node
 COPY LICENSE THIRD_PARTY_LICENSES.md /opt/karaoke/
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \

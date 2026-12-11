@@ -7,6 +7,8 @@ import { ApiError, jobPath, request, type Job, type Language, type LyricsLine, t
 
 const STORAGE_KEY = 'karaoke-forge-job';
 const stageLabels: Record<string, string> = {
+  download: 'Downloading from YouTube',
+  asr_assist: 'Extracting lyrics from vocals',
   lyrics: 'Reading lyrics',
   media: 'Preparing audio',
   separation: 'Separating vocals',
@@ -144,6 +146,9 @@ function LyricsEditor({ lines, playback, busy, onSeek, onSave }: {
 
 export function App() {
   const [audio, setAudio] = useState<File | null>(null);
+  const [sourceMode, setSourceMode] = useState<'youtube' | 'upload'>('youtube');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [autoLyrics, setAutoLyrics] = useState(true);
   const [lyrics, setLyrics] = useState('');
   const [language, setLanguage] = useState<Language>('ml');
   const [guide, setGuide] = useState(0);
@@ -216,12 +221,14 @@ export function App() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!audio || !lyrics.trim()) return;
+    if ((sourceMode === 'upload' ? !audio : !sourceUrl.trim()) || (!autoLyrics && !lyrics.trim())) return;
     setError('');
     setBusy(true);
     const form = new FormData();
-    form.set('audio', audio);
-    form.set('lyrics', lyrics);
+    if (sourceMode === 'upload' && audio) form.set('audio', audio);
+    else form.set('source_url', sourceUrl.trim());
+    form.set('auto_lyrics', String(autoLyrics));
+    if (!autoLyrics) form.set('lyrics', lyrics);
     form.set('lang', language);
     form.set('guide_vocal', String(guide / 100));
     try {
@@ -256,6 +263,7 @@ export function App() {
     setJobId(null);
     saveJob(null);
     setAudio(null);
+    setSourceUrl('');
     setLyrics('');
     setLyricsFilename('');
     setShowEditor(false);
@@ -290,7 +298,7 @@ export function App() {
   async function importLyrics(file?: File) {
     if (!file) return;
     try {
-      if (file.size > 1024 * 1024) throw new Error('Choose a lyrics text file smaller than 1 MB.');
+      if (file.size > 256 * 1024) throw new Error('Choose a lyrics text file smaller than 256 KB.');
       const text = await file.text();
       if (!text.trim()) throw new Error('The lyrics file is empty.');
       setLyrics(text);
@@ -316,13 +324,23 @@ export function App() {
         <div className="intro">
           <div className="eyebrow"><span /> YOUR TRACK. EVERY LAYER.</div>
           <h1>One song.<br /><span>All the possibilities.</span></h1>
-          <p>Pull the vocals. Keep the music. Bring the lyrics.<br className="desktop-break" /> Turn your audio or video into something you can sing to.</p>
+          <p>Paste a link. Pull the vocals. Find the lyrics.<br className="desktop-break" /> Turn your audio or video into something you can sing to.</p>
           <div className="intro-tags"><span><Mic2 size={14} /> Isolated vocals</span><span><Music2 size={14} /> Instrumental</span><span><FileText size={14} /> Lyrics & karaoke</span></div>
         </div>
         {error && <p className="error global-error" role="alert">{error}</p>}
         <div className="workspace">
           <form className="panel setup" onSubmit={submit}>
             <div className="section-heading"><h2><span className="step-number">01</span> Add your track</h2><span className="small-label">START HERE</span></div>
+            <div className="source-tabs" role="group" aria-label="Track source">
+              <button type="button" aria-pressed={sourceMode === 'youtube'} disabled={active || busy} onClick={() => setSourceMode('youtube')}>YouTube link</button>
+              <button type="button" aria-pressed={sourceMode === 'upload'} disabled={active || busy} onClick={() => setSourceMode('upload')}>Upload a file</button>
+            </div>
+            {sourceMode === 'youtube' ? <div className="youtube-input">
+              <label className="field-label" htmlFor="youtube-url">YouTube video link</label>
+              <input id="youtube-url" type="url" required maxLength={2048} placeholder="https://youtu.be/…" value={sourceUrl}
+                disabled={active || busy} onChange={(event) => setSourceUrl(event.target.value)} />
+              <p className="field-hint">We’ll download the audio and turn it into karaoke. No separate upload needed.</p>
+            </div> : <>
             <label className="field-label" htmlFor="audio">Audio or video</label>
             <label
               className={`dropzone${dragging ? ' dragging' : ''}${audio ? ' has-file' : ''}`}
@@ -342,16 +360,24 @@ export function App() {
               <span><strong>{audio?.name ?? 'Drop your track here'}</strong>
                 <small>{audio ? `${(audio.size / (1024 * 1024)).toFixed(1)} MB` : 'or click to browse · MP4, MP3, WAV & more'}</small></span>
             </label>
+            </>}
             <div className="lyrics-header">
-              <label className="field-label" htmlFor="lyrics">Add the lyrics</label>
-              <select aria-label="Lyrics language" value={language} disabled={active || busy}
+              <label className="field-label" htmlFor="song-language">Song language</label>
+              <select id="song-language" aria-label="Song language" value={language} disabled={active || busy}
                 onChange={(event) => setLanguage(event.target.value as Language)}>
                 <option value="ml">Malayalam</option>
                 <option value="hi">Hindi</option>
+                <option value="en">English</option>
               </select>
             </div>
+            <label className="auto-lyrics">
+              <input type="checkbox" checked={autoLyrics} disabled={active || busy} onChange={(event) => setAutoLyrics(event.target.checked)} />
+              <span><strong>Extract lyrics automatically</strong><small>Listen to the vocals and create lyrics in English letters.</small></span>
+            </label>
+            {autoLyrics ? <p className="transcription-note">Singing can be tricky to transcribe. You can review and correct the words after processing.</p> : <>
+            <label className="field-label" htmlFor="lyrics">Your lyrics</label>
             <textarea id="lyrics" value={lyrics} disabled={active || busy} rows={5}
-              placeholder={language === 'ml' ? 'Paste Malayalam lyrics (മലയാളം)' : 'Paste Hindi lyrics (हिन्दी)'}
+              placeholder={language === 'ml' ? 'Paste Malayalam lyrics (മലയാളം)' : language === 'hi' ? 'Paste Hindi lyrics (हिन्दी)' : 'Paste English lyrics'}
               onChange={(event) => { setLyrics(event.target.value); setLyricsFilename(''); }} />
             <div className="lyrics-file-row">
               <span className="field-hint">Use the original script, one line at a time.</span>
@@ -361,6 +387,7 @@ export function App() {
               </label>
             </div>
             {lyricsFilename && <p className="field-hint imported">Loaded {lyricsFilename}</p>}
+            </>}
             <details className="options"><summary>Karaoke options <Plus size={14} /></summary>
             <label className="guide" htmlFor="guide">
               <span>Guide vocal</span><output htmlFor="guide">{guide === 0 ? 'Off' : `${guide}%`}</output>
@@ -368,8 +395,8 @@ export function App() {
                 onChange={(event) => setGuide(Number(event.target.value))} />
             </label>
             </details>
-            <button className="primary generate" type="submit" disabled={!audio || !lyrics.trim() || active || busy}>
-              {busy ? <LoaderCircle size={18} className="spin" /> : <AudioLines size={19} />} {busy ? 'Working…' : active ? 'Processing your track…' : 'Separate my track'} {!busy && !active && <ArrowRight size={18} />}
+            <button className="primary generate" type="submit" disabled={(sourceMode === 'upload' ? !audio : !sourceUrl.trim()) || (!autoLyrics && !lyrics.trim()) || active || busy}>
+              {busy ? <LoaderCircle size={18} className="spin" /> : <AudioLines size={19} />} {busy ? 'Working…' : active ? 'Processing your track…' : 'Create my karaoke'} {!busy && !active && <ArrowRight size={18} />}
             </button>
             <p className="form-note">Vocals, instrumental, lyrics and a karaoke video.</p>
           </form>
@@ -393,7 +420,7 @@ export function App() {
                     </div>
                   ))}
                 </div>
-                <div className="lyrics-result"><div className="stem-icon lyrics-icon"><FileText size={20} /></div><div className="stem-title"><h3>Lyrics</h3><p>Your original words, ready to keep.</p></div><a className="icon-download" href={`${endpoint}/files/lyrics`} aria-label="Download lyrics TXT" title="Download TXT"><ArrowDownToLine size={18} /></a></div>
+                <div className="lyrics-result"><div className="stem-icon lyrics-icon"><FileText size={20} /></div><div className="stem-title"><h3>Lyrics</h3><p>Source-language lyrics, ready to keep.</p></div><a className="icon-download" href={`${endpoint}/files/lyrics`} aria-label="Download lyrics TXT" title="Download TXT"><ArrowDownToLine size={18} /></a></div>
                 <div className="video-heading"><h3>The karaoke cut</h3><span>MP4 · WITH LYRICS</span></div>
                 <video ref={video} className="screen" controls playsInline preload="metadata"
                   onPlay={(event) => event.currentTarget.closest('main')?.querySelectorAll('audio').forEach((media) => media.pause())}
@@ -403,6 +430,7 @@ export function App() {
                   <a className="text-link" href={`${endpoint}/files/subtitles`}>Download subtitles <ArrowUpRight size={14} /></a>
                   <a className="primary" href={`${endpoint}/download`}><ArrowDownToLine size={18} /> Download MP4</a>
                 </div>
+                {job.auto_lyrics && <p className="muted">Lyrics were transcribed automatically. Use “Fine-tune your lyrics” below to correct any spelling or timing.</p>}
                 {job.fake_mode && <p className="muted">Test render with synthetic timing.</p>}
               </>
             ) : (
@@ -418,7 +446,7 @@ export function App() {
                   <span className="art-chip chip-music"><Music2 size={14} /> Instrumental</span>
                 </div>
                 <h3>{active ? 'Finding every layer.' : 'Good music has layers.'}</h3>
-                <p>{active ? 'We’re preparing your tracks and syncing the lyrics. You can leave this page and return to this job.' : 'Add your track and lyrics. Your separated audio and karaoke video will land right here.'}</p>
+                <p>{active ? 'We’re preparing your tracks and syncing the lyrics. You can leave this page and return to this job.' : 'Paste a YouTube link or upload a track. Your separated audio and karaoke video will land right here.'}</p>
                 <div className="output-types"><span>WAV AUDIO</span><span>TXT LYRICS</span><span>MP4 VIDEO</span></div>
               </div>
             )}
@@ -445,7 +473,7 @@ export function App() {
           {showEditor && <LyricsEditor lines={review} playback={playback} busy={busy}
             onSeek={(seconds) => { if (video.current) { video.current.currentTime = seconds; video.current.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }} onSave={saveEdits} />}
         </section>}
-        <footer><span>Made for the way you hear music.</span><span>Malayalam & Hindi <span className="footer-dot">·</span> Karaoke Forge</span></footer>
+        <footer><span>Made for the way you hear music.</span><span>Malayalam, Hindi & English <span className="footer-dot">·</span> Karaoke Forge</span></footer>
       </main>
     </>
   );

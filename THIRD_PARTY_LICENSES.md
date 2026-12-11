@@ -10,7 +10,7 @@ to export machine-readable model sources, pinned file names, and revisions.
 |---|---|---|
 | Demucs `htdemucs` and `htdemucs_ft` | [MIT](https://github.com/facebookresearch/demucs/blob/main/LICENSE) | The maintainer describes the original checkpoints as scientific-use weights, outside the code's MIT grant. [Maintainer statement](https://github.com/facebookresearch/demucs/issues/327) |
 | MMS-300M forced aligner | [BSD-2-Clause wrapper](https://github.com/MahmoudAshraf97/ctc-forced-aligner/blob/main/LICENSE) | [Mahmoud Ashraf's MMS conversion](https://huggingface.co/MahmoudAshraf/mms-300m-1130-forced-aligner) uses [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). The worker loads the pinned Safetensors checkpoint. |
-| Whisper medium, Phase 10 | [Faster Whisper MIT](https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE) | [Systran's CTranslate2 checkpoint](https://huggingface.co/Systran/faster-whisper-medium) is based on [OpenAI Whisper, MIT](https://github.com/openai/whisper/blob/main/LICENSE). Downloaded on first use of Hindi draft transcription. |
+| Whisper medium, automatic lyrics | [Faster Whisper MIT](https://github.com/SYSTRAN/faster-whisper/blob/master/LICENSE) | [Systran's CTranslate2 checkpoint](https://huggingface.co/Systran/faster-whisper-medium) is based on [OpenAI Whisper, MIT](https://github.com/openai/whisper/blob/main/LICENSE). Downloaded on first use of automatic lyric transcription. |
 
 The code dependency called `ctc-forced-aligner` is pinned to Mahmoud Ashraf's
 upstream Git revision. The package with the same name from Deskpai on PyPI
@@ -23,6 +23,7 @@ provides a different API.
 | FFmpeg and libx264 | The Debian build includes GPL components. See [FFmpeg licensing](https://ffmpeg.org/legal.html) and package notices under `/usr/share/doc/ffmpeg/`. |
 | libass | [ISC](https://github.com/libass/libass/blob/master/COPYING) |
 | Noto Sans | [SIL Open Font License 1.1](https://github.com/google/fonts/blob/main/ofl/notosans/OFL.txt). Docker uses the Debian `fonts-noto-core` package and its notice under `/usr/share/doc/fonts-noto-core/`. |
+| yt-dlp | [Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE); downloads public YouTube audio in the worker. |
 | FastAPI | [MIT](https://github.com/fastapi/fastapi/blob/master/LICENSE) |
 | Uvicorn | [BSD-3-Clause](https://github.com/encode/uvicorn/blob/main/LICENSE.md) |
 | Pydantic | [MIT](https://github.com/pydantic/pydantic/blob/main/LICENSE) |

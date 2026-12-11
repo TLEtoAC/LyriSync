@@ -29,7 +29,7 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
       args:
-        KARAOKE_EXTRAS: ${KARAOKE_EXTRAS:-cpu}
+        KARAOKE_EXTRAS: ${KARAOKE_EXTRAS:-cpu,asr}
     depends_on:
       redis:
         condition: service_healthy

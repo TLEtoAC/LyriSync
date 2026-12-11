@@ -120,6 +120,8 @@ class Settings(BaseSettings):
         ),
     )
 
+    youtube_download_timeout_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)
+
     media_probe_timeout_seconds: float = Field(default=30, gt=0, allow_inf_nan=False)
     media_decode_timeout_seconds: float = Field(default=180, gt=0, allow_inf_nan=False)
 
@@ -286,9 +288,9 @@ class Settings(BaseSettings):
     enable_asr_assist: bool = Field(
         default=False,
         description=(
-            "Enable the Hindi ASR assist feature (Phase 10). "
+            "Enable the legacy Hindi transcription CLI command. "
             "When True, faster-whisper is loaded on demand. "
-            "Malayalam ASR is not supported in V1."
+            "Web jobs opt in separately with auto_lyrics."
         ),
     )
 

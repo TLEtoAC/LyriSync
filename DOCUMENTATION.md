@@ -1,7 +1,7 @@
 # Karaoke Forge setup and operation
 
-Karaoke Forge turns audio or video and supplied original-script Malayalam or
-Hindi lyrics into an H.264/AAC MP4. The CLI and Redis worker use the same pipeline.
+Karaoke Forge turns uploaded media or a YouTube link into an H.264/AAC karaoke
+MP4. Lyrics can be supplied or extracted from vocals in Malayalam, Hindi, or English. The CLI and Redis worker use the same pipeline.
 
 ## Local prerequisites
 
@@ -14,7 +14,7 @@ Hindi lyrics into an H.264/AAC MP4. The CLI and Redis worker use the same pipeli
   and job artifacts. Production jobs write three stereo WAVs plus the video.
 
 Create and activate a virtual environment in `backend/`, then run
-`pip install -e '.[cpu]'`. On Linux, the
+`pip install -e '.[cpu,asr]'`. On Linux, the
 [PyTorch installer](https://pytorch.org/get-started/locally/) supplies a matching
 CPU or CUDA build for your hardware before you install the relevant Forge extras.
 The base `.[dev]` install supports the development suite and fake mode with FFmpeg.
@@ -31,7 +31,7 @@ karaoke run song.mp4 lyrics.txt --lang ml -o song_karaoke.mp4
 karaoke run song.mp4 lyrics.txt --lang ml -o song_karaoke.mp4 --resume JOB_ID
 ```
 
-Use `hi` for Hindi. Use `--guide-vocal 0.15` to mix in a quiet vocal guide.
+Use `hi` for Hindi or `en` for English. Use `--guide-vocal 0.15` to mix in a quiet vocal guide.
 An existing output path requires `--overwrite` or a different filename. A job's
 workspace contains its media, alignment, display lyrics, ASS track, MP4, and
 completion state. Review flagged timings before using the video. The current
@@ -51,20 +51,48 @@ Use `KARAOKE_API_URL` to change the proxy target.
 
 | Method and path | Input or result |
 |---|---|
-| `POST /jobs` | Multipart `audio`, UTF-8 `lyrics`, `lang` (`ml` or `hi`), optional `guide_vocal` (0–1). Returns HTTP 202 and job state. |
+| `POST /jobs` | Multipart: exactly one of `audio` or `source_url` (YouTube video URL); `lang` (`ml`, `hi`, `en`); `auto_lyrics=true` to transcribe, otherwise UTF-8 `lyrics` is required. Optional `guide_vocal` (0–1). Returns HTTP 202. |
 | `GET /jobs/{id}` | Status, active stage, completed stages, progress (0–1), and error details. |
 | `GET /jobs/{id}/events` | Server-sent job snapshots. The stream closes at a terminal state. |
 | `POST /jobs/{id}/cancel` | Cancels a pending job or requests cancellation of an active job. |
 | `GET /jobs/{id}/lyrics` | Completed lyrics grouped by line with word IDs, times, display text, and flags. |
 | `PATCH /jobs/{id}/lyrics` | Updates a finished job with `{"words":[{"line_index":0,"word_index":1,"text":"hello"}]}`. Send both `start` and `end` (seconds) to edit timing. The worker rerenders the current job. |
 | `GET /jobs/{id}/download` | Completed MP4 with byte ranges. Append `?inline=true` for preview. |
+| `GET /jobs/{id}/files/{artifact}` | Completed `vocals`, `instrumental`, `lyrics`, or `subtitles`. Audio supports ranges and `?inline=true`. |
 | `GET /health` | API liveness. |
 
 Redis tracks dispatch. The filesystem tracks inputs, job state, and outputs.
-The cancel marker interrupts FFmpeg and is checked before and after ML stages.
+The cancel marker interrupts FFmpeg and yt-dlp, is checked between transcription
+segments, and is checked before and after other ML stages.
 Keep the service on a trusted local network or loopback. Treat job IDs as
 private. Back up or remove job directories through normal local storage
 management. `KARAOKE_JOB_TTL_SECONDS` limits Redis result retention.
+
+## YouTube and automatic lyrics
+
+In the website, paste a YouTube video link, select the song language, and keep
+**Extract lyrics automatically** selected. The worker downloads the audio with
+yt-dlp, separates vocals, transcribes them with multilingual Whisper medium,
+aligns the words, and renders the karaoke video. Malayalam/Hindi lyrics appear
+in English letters, not an English translation. The text download retains the
+original-language transcript. Automatic lyrics also work with uploaded files.
+
+Node.js 22+ must be on the worker PATH for yt-dlp's YouTube JavaScript challenges;
+the default Docker image includes Node and the ASR dependencies. The explicit web
+checkbox enables transcription for that job; the legacy CLI opt-in flag applies
+only to `karaoke transcribe`.
+
+Downloads are limited by `KARAOKE_MAX_UPLOAD_SIZE_MB`,
+`KARAOKE_MAX_AUDIO_DURATION_SECONDS`, and `KARAOKE_YOUTUBE_DOWNLOAD_TIMEOUT_SECONDS`
+(default 300). CPU separation still uses `KARAOKE_CPU_DURATION_CAP_SECONDS`.
+Only individual YouTube videos are supported; playlist context is discarded,
+and live streams are rejected. YouTube may block downloads with rate limits or
+sign-in checks. In that case the job reports the problem; upload the file or try
+again later. No browser cookies are accessed automatically.
+
+Transcription is a draft, especially for singing. Review and edit the displayed
+words and timing after processing. Rerenders reuse verified downloads, audio
+stems, transcripts, and alignment.
 
 ## Optional Hindi draft transcription
 
@@ -75,7 +103,8 @@ KARAOKE_ENABLE_ASR_ASSIST=true karaoke transcribe hindi.mp3 -o hindi-draft.txt
 
 The command uses the multilingual Whisper medium checkpoint on CPU. Review the
 draft and save the corrected text before running the karaoke pipeline. Phase 10
-supports Hindi drafts. Malayalam jobs require supplied lyrics.
+supports Hindi drafts through this CLI command. The web workflow supports
+automatic lyrics for Malayalam, Hindi, and English.
 
 ## Docker Compose
 
@@ -89,8 +118,8 @@ docker compose -f docker/compose.yml logs -f api worker
 Open `http://127.0.0.1:8080`. Compose binds the web service to loopback and keeps
 Redis and the API on its private network. Named volumes retain jobs, model
 weights, and the Redis queue. Use `KARAOKE_WEB_PORT` to select a different host
-port. The default image builds the CPU model dependencies. Set
-`KARAOKE_EXTRAS=cpu,asr` when building to include optional transcription.
+port. The default image builds CPU separation, alignment, and transcription dependencies.
+Set `KARAOKE_EXTRAS=cpu` to omit transcription.
 
 For a lightweight local stack check, use
 `KARAOKE_EXTRAS=dev KARAOKE_FAST_FAKE_MODE=true` when building and starting

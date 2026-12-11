@@ -24,14 +24,16 @@ from karaoke.errors import (
     Stage,
 )
 from karaoke.jobs.store import atomic_output, control_lock, write_json
-from karaoke.models_registry import DEMUCS_CHECKPOINTS, MMS_REVISION
+from karaoke.models_registry import DEMUCS_CHECKPOINTS, MMS_REVISION, WHISPER_REVISION
 from karaoke.stages.alignment import align_lyrics
+from karaoke.stages.asr_assist import transcribe_vocals
 from karaoke.stages.lyrics import load_lyrics
 from karaoke.stages.media import extract_audio, validate_media, wav_duration
 from karaoke.stages.render import check_render_environment, render_video
 from karaoke.stages.separation import separate_audio
 from karaoke.stages.subtitles import write_subtitles
 from karaoke.stages.transliteration import WordKey, apply_timing_edits, romanize_lines
+from karaoke.stages.youtube import download_youtube, youtube_url
 
 OUTPUT_FILENAME = "song_karaoke.mp4"
 logger = logging.getLogger(__name__)
@@ -64,6 +66,7 @@ def publish_job_result(source: Path, output: Path, *, overwrite: bool) -> None:
 
 class _JobRun:
     def __init__(self, folder: Path, progress_callback: Callable[[str, float], None] | None):
+        self.stage_count = _STAGE_COUNT
         self.folder = folder
         self.progress_callback = progress_callback
         self.state_path = folder / "state.json"
@@ -99,7 +102,7 @@ class _JobRun:
         self.state["stage"] = stage.value
         self.save()
         if self.progress_callback is not None:
-            self.progress_callback(stage.value, len(self.completed) / _STAGE_COUNT)
+            self.progress_callback(stage.value, len(self.completed) / self.stage_count)
 
         expected = _signature([1, stage.value, inputs])
         checkpoint = self.checkpoints.get(stage.value, {})
@@ -117,7 +120,7 @@ class _JobRun:
             self.checkpoints[stage.value] = {"inputs": expected, "artifacts": present}
 
         self.completed.append(stage.value)
-        self.state["progress"] = len(self.completed) / _STAGE_COUNT
+        self.state["progress"] = len(self.completed) / self.stage_count
         self.save()
         return _signature([expected, present])
 
@@ -133,6 +136,8 @@ def run_pipeline(
     guide_vocal: float | None = None,
     overrides: Mapping[WordKey, str] | None = None,
     timing_overrides: Mapping[WordKey, tuple[float, float]] | None = None,
+    source_url: str | None = None,
+    auto_lyrics: bool = False,
 ) -> Path:
     """Run the same seven stages for a local CLI job or queued worker."""
     settings = settings or get_settings()
@@ -145,8 +150,25 @@ def run_pipeline(
     try:
         with FileLock(str(job_dir / ".run.lock"), timeout=0):
             run = _JobRun(job_dir, progress_callback)
-            run.state.update(language=language.value, fake_mode=settings.fast_fake_mode)
+            run.stage_count += int(bool(source_url)) + int(auto_lyrics)
+            run.state.update(
+                language=language.value, fake_mode=settings.fast_fake_mode, auto_lyrics=auto_lyrics
+            )
             try:
+                if source_url:
+                    canonical = youtube_url(source_url)
+                    run.stage(
+                        Stage.DOWNLOAD,
+                        [
+                            canonical,
+                            settings.max_audio_duration_seconds,
+                            settings.max_upload_size_mb,
+                        ],
+                        [audio_path],
+                        lambda: download_youtube(
+                            canonical, audio_path, settings, cancel_check=run.check_cancel
+                        ),
+                    )
                 result = _run_stages(
                     run,
                     audio_path,
@@ -156,6 +178,7 @@ def run_pipeline(
                     guide,
                     overrides or {},
                     timing_overrides or {},
+                    auto_lyrics,
                 )
                 with control_lock(job_dir):
                     run.check_cancel()
@@ -192,6 +215,7 @@ def _run_stages(
     guide: float,
     overrides: Mapping[WordKey, str],
     timing_overrides: Mapping[WordKey, tuple[float, float]],
+    auto_lyrics: bool = False,
 ) -> Path:
     run.check_cancel()
     folder = run.folder
@@ -204,15 +228,19 @@ def _run_stages(
     subtitles = folder / "karaoke.ass"
     result = folder / OUTPUT_FILENAME
 
-    parsed = load_lyrics(lyrics, language)
     source = validate_media(audio, settings)
     fonts = check_render_environment(settings)
-    lyrics_id = run.stage(
-        Stage.LYRICS,
-        [language.value, _LYRICS.dump_python(parsed)],
-        [lyrics_json],
-        lambda: write_json(lyrics_json, _LYRICS.dump_python(parsed)),
-    )
+
+    def read_lyrics() -> str:
+        parsed = load_lyrics(lyrics, language)
+        return run.stage(
+            Stage.LYRICS,
+            [language.value, _LYRICS.dump_python(parsed)],
+            [lyrics_json],
+            lambda: write_json(lyrics_json, _LYRICS.dump_python(parsed)),
+        )
+
+    lyrics_id = read_lyrics() if not auto_lyrics else ""
     media_id = run.stage(
         Stage.MEDIA,
         [_digest(source), settings.max_audio_duration_seconds],
@@ -234,6 +262,21 @@ def _run_stages(
         [vocals, instrumental],
         lambda: separate_audio(audio_wav, vocals, instrumental, settings),
     )
+    if auto_lyrics:
+
+        def write_draft() -> None:
+            draft = transcribe_vocals(vocals, language, settings, cancel_check=run.check_cancel)
+            with atomic_output(lyrics) as temporary:
+                temporary.write_text(draft, encoding="utf-8")
+
+        run.stage(
+            Stage.ASR_ASSIST,
+            [separation_id, language.value, WHISPER_REVISION],
+            [lyrics],
+            write_draft,
+        )
+        lyrics_id = read_lyrics()
+    parsed = load_lyrics(lyrics, language)
     alignment_id = run.stage(
         Stage.ALIGNMENT,
         [
