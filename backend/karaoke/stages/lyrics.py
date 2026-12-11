@@ -37,10 +37,10 @@ def parse_lyrics(text: str, language: Language) -> list[LyricLine]:
     ):
         raise LyricsError("Lyrics contain an unsupported control character.")
 
-    expected = Script(language.value)
-    other = Script.MALAYALAM if expected == Script.DEVANAGARI else Script.DEVANAGARI
+    expected = Script.LATIN if language == Language.ENGLISH else Script(language.value)
     seen = scripts_in(text)
-    if expected not in seen or other in seen:
+    unexpected = {Script.MALAYALAM, Script.DEVANAGARI} - {expected}
+    if expected not in seen or seen & unexpected:
         raise LyricsError(
             f"Lyrics must use the original script for language '{language.value}'.",
             hint="Latin words are allowed within otherwise original-script lyrics.",

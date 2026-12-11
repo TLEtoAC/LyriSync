@@ -43,6 +43,7 @@ class Stage(str, Enum):
     and state files self-documenting.
     """
 
+    DOWNLOAD = "download"
     MEDIA = "media"
     SEPARATION = "separation"
     LYRICS = "lyrics"

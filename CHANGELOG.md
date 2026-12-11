@@ -8,6 +8,17 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Web update | 2026-12-11] — YouTube and automatic lyrics
+
+- Added a YouTube-link source with queued yt-dlp downloads, canonical URL validation,
+  size/duration/time limits, cancellation, and actionable errors for blocked videos.
+- Added opt-in automatic lyrics for uploads and links using Whisper on separated
+  vocals. The website enables this by default; pasted lyrics remain available.
+- Added English alongside Malayalam/Hindi. Indic lyrics still render in English
+  letters, with spelling/timing edits and cached rerenders.
+- Included the YouTube JavaScript runtime and transcription dependencies in the
+  default Docker build; expanded API, download, and transcription tests.
+
 ## [Phase 11 | 2026-12-11] — Packaging and Validation
 
 - Added a local Docker Compose stack with isolated API, worker, Redis, and web services, persistent model and job volumes, and a CPU dependency constraints file.

@@ -43,6 +43,8 @@ def process_job(job_id: str, dispatch_id: str) -> None:
             folder / "lyrics.txt",
             request.language,
             guide_vocal=request.guide_vocal,
+            source_url=request.source_url,
+            auto_lyrics=request.auto_lyrics,
             overrides=text_edits,
             timing_overrides=timing_edits,
         )

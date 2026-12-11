@@ -32,6 +32,7 @@ from karaoke.jobs.store import (
 from karaoke.pipeline import OUTPUT_FILENAME
 from karaoke.stages.lyrics import parse_lyrics
 from karaoke.stages.transliteration import apply_timing_edits, romanize_lines
+from karaoke.stages.youtube import youtube_url
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 _TERMINAL = {JobStatus.DONE, JobStatus.FAILED, JobStatus.CANCELLED}
@@ -55,38 +56,53 @@ def _queue(job_id: UUID, state: dict[str, Any]) -> None:
 
 @router.post("", status_code=202)
 def submit(
-    audio: Annotated[UploadFile, File()],
-    lyrics: Annotated[str, Form()],
     lang: Annotated[Language, Form()],
+    audio: Annotated[UploadFile | None, File()] = None,
+    lyrics: Annotated[str, Form()] = "",
+    source_url: Annotated[str | None, Form(max_length=2048)] = None,
+    auto_lyrics: Annotated[bool, Form()] = False,
     guide_vocal: Annotated[float | None, Form(ge=0, le=1, allow_inf_nan=False)] = None,
 ) -> JobState:
     settings = get_settings()
-    parse_lyrics(lyrics, lang)
+    if bool(audio) == bool(source_url):
+        raise HTTPException(422, "Choose one source: upload a file or paste a YouTube link.")
+    if source_url:
+        source_url = youtube_url(source_url)
+    if not auto_lyrics:
+        parse_lyrics(lyrics, lang)
     limit = settings.max_upload_size_mb * 1024 * 1024
-    if audio.size is not None and audio.size > limit:
+    if audio and audio.size is not None and audio.size > limit:
         raise HTTPException(
             413, f"Audio exceeds the {settings.max_upload_size_mb} MiB upload limit."
         )
     job_id = uuid4()
     folder = create_job_dir(job_id)
-    filename = Path((audio.filename or "track").replace("\\", "/")).name[:240]
+    filename = (
+        Path((audio.filename or "track").replace("\\", "/")).name[:240]
+        if audio
+        else f"youtube_{(source_url or '').rsplit('=', 1)[-1]}"
+    )
     request = JobRequest(
         language=lang,
         filename=filename,
+        source_url=source_url,
+        auto_lyrics=auto_lyrics,
         guide_vocal=settings.guide_vocal_volume if guide_vocal is None else guide_vocal,
     )
     try:
-        with atomic_output(folder / "input.media") as temporary, temporary.open("wb") as output:
-            total = 0
-            while chunk := audio.file.read(1024 * 1024):
-                total += len(chunk)
-                if total > limit:
-                    raise HTTPException(413, "Audio exceeds the upload limit.")
-                output.write(chunk)
-            if not total:
-                raise HTTPException(422, "The audio upload is empty.")
-        with atomic_output(folder / "lyrics.txt") as temporary:
-            temporary.write_text(lyrics, encoding="utf-8")
+        if audio:
+            with atomic_output(folder / "input.media") as temporary, temporary.open("wb") as output:
+                total = 0
+                while chunk := audio.file.read(1024 * 1024):
+                    total += len(chunk)
+                    if total > limit:
+                        raise HTTPException(413, "Audio exceeds the upload limit.")
+                    output.write(chunk)
+                if not total:
+                    raise HTTPException(422, "The audio upload is empty.")
+        if not auto_lyrics:
+            with atomic_output(folder / "lyrics.txt") as temporary:
+                temporary.write_text(lyrics, encoding="utf-8")
         write_json(folder / "request.json", request.model_dump(mode="json"))
     except BaseException:
         shutil.rmtree(folder)
@@ -94,7 +110,12 @@ def submit(
 
     with control_lock(folder):
         state = read_state(job_id)
-        state.update(filename=filename, language=lang.value, fake_mode=settings.fast_fake_mode)
+        state.update(
+            filename=filename,
+            language=lang.value,
+            fake_mode=settings.fast_fake_mode,
+            auto_lyrics=auto_lyrics,
+        )
         try:
             _queue(job_id, state)
         except HTTPException as exc:

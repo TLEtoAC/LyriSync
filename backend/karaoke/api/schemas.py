@@ -46,6 +46,8 @@ class JobRequest(BaseModel):
     filename: str
     guide_vocal: float = Field(ge=0, le=1, allow_inf_nan=False)
     edits: list[WordEdit] = Field(default_factory=list)
+    source_url: str | None = None
+    auto_lyrics: bool = False
 
 
 class JobState(BaseModel):
@@ -59,6 +61,7 @@ class JobState(BaseModel):
     duration_seconds: float | None = None
     error: dict[str, str | None] | None = None
     fake_mode: bool = False
+    auto_lyrics: bool = False
 
 
 class JobLyrics(BaseModel):

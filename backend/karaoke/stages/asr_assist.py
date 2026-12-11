@@ -1,7 +1,8 @@
-"""Optional Hindi draft transcription for review before forced alignment."""
+"""Multilingual lyric transcription and the legacy opt-in Hindi CLI helper."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -24,39 +25,54 @@ def transcribe_hindi(media: Path, language: Language, settings: Settings) -> str
             stage=Stage.ASR_ASSIST,
             hint="Set KARAOKE_ENABLE_ASR_ASSIST=true and install the backend with the asr extra.",
         )
+    with TemporaryDirectory(prefix="karaoke-asr-") as directory:
+        normalized = Path(directory) / "audio.wav"
+        extract_audio(media, normalized, settings)
+        return transcribe_vocals(normalized, language, settings)
+
+
+def transcribe_vocals(
+    vocals: Path,
+    language: Language,
+    settings: Settings,
+    *,
+    cancel_check: Callable[[], None] | None = None,
+) -> str:
+    """Transcribe isolated singing in its source language, before romanization."""
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise KaraokeUserError(
-            "Install the Karaoke Forge asr extra to use Hindi draft transcription.",
+            "Automatic lyrics need the asr extra: pip install -e '.[asr]'.",
             stage=Stage.ASR_ASSIST,
         ) from exc
-
-    with TemporaryDirectory(prefix="karaoke-asr-") as directory:
-        normalized = Path(directory) / "audio.wav"
-        extract_audio(media, normalized, settings)
-        checkpoint = ensure_model("faster-whisper-medium", settings=settings)
-        try:
-            model = WhisperModel(str(checkpoint), device="cpu", compute_type="int8", cpu_threads=4)
-            segments, _info = model.transcribe(
-                str(normalized),
-                language="hi",
-                task="transcribe",
-                vad_filter=True,
-                condition_on_previous_text=False,
-            )
-            lines = []
-            for segment in segments:
-                line = " ".join(segment.text.split())
-                if line:
-                    lines.append(line)
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise KaraokeInternalError(
-                f"Hindi draft transcription failed: {exc}", stage=Stage.ASR_ASSIST
-            ) from exc
-
+    if cancel_check:
+        cancel_check()
+    checkpoint = ensure_model("faster-whisper-medium", settings=settings)
+    try:
+        model = WhisperModel(str(checkpoint), device="cpu", compute_type="int8", cpu_threads=4)
+        segments, _info = model.transcribe(
+            str(vocals),
+            language=language.value,
+            task="transcribe",
+            vad_filter=False,
+            condition_on_previous_text=False,
+            beam_size=5,
+        )
+        lines = []
+        for segment in segments:
+            if cancel_check:
+                cancel_check()
+            line = " ".join(segment.text.split())
+            if line:
+                lines.append(line)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise KaraokeInternalError(
+            "Automatic lyrics could not be extracted. Try supplying the lyrics manually.",
+            stage=Stage.ASR_ASSIST,
+        ) from exc
     if not lines:
-        raise LyricsError("No Hindi speech was detected in the input audio.")
+        raise LyricsError("No lyrics were detected. Try supplying the lyrics manually.")
     draft = "\n".join(lines) + "\n"
-    parse_lyrics(draft, Language.HINDI)
+    parse_lyrics(draft, language)
     return draft
