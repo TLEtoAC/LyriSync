@@ -45,8 +45,11 @@ the command with `--resume JOB_ID` using the ID printed by the CLI. Use
 Run Redis on the configured address, then start `karaoke serve --host 127.0.0.1`
 and `karaoke worker` in separate terminals with the backend environment activated.
 From `frontend/`, run `npm ci` and `npm run dev`. Open the URL printed by Vite.
-The UI uploads media, streams job progress, previews and downloads the video,
-and rerenders edits to spelling or timing.
+The UI accepts audio or video and pasted or uploaded UTF-8 lyrics. It streams job
+progress and offers separate vocal and instrumental WAV previews and downloads,
+original lyrics as TXT, ASS subtitles, and the karaoke MP4. Expand the lyrics
+editor to adjust spelling or timing and rerender. Lyrics must currently be supplied
+in Malayalam or Hindi; automatic transcription remains an optional CLI feature.
 
 ## Run with Docker
 

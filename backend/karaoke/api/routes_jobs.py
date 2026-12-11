@@ -7,7 +7,7 @@ import json
 import shutil
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
@@ -225,6 +225,34 @@ def download(job_id: UUID, inline: bool = False) -> FileResponse:
         path,
         media_type="video/mp4",
         filename=f"{name}_karaoke.mp4",
+        content_disposition_type="inline" if inline else "attachment",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/{job_id}/files/{artifact}")
+def download_artifact(
+    job_id: UUID,
+    artifact: Literal["vocals", "instrumental", "lyrics", "subtitles"],
+    inline: bool = False,
+) -> FileResponse:
+    """Serve only named, completed job artifacts; support audio byte-range previews."""
+    state = status(job_id)
+    artifacts = {
+        "vocals": ("vocals.wav", "audio/wav"),
+        "instrumental": ("instrumental.wav", "audio/wav"),
+        "lyrics": ("lyrics.txt", "text/plain; charset=utf-8"),
+        "subtitles": ("karaoke.ass", "text/plain; charset=utf-8"),
+    }
+    filename, media_type = artifacts[artifact]
+    path = job_path(job_id) / filename
+    if state.status is not JobStatus.DONE or not path.is_file():
+        raise HTTPException(409, "This file is available when processing finishes.")
+    name = Path(state.filename or "song").stem or "song"
+    return FileResponse(
+        path,
+        media_type=media_type,
+        filename=f"{name}_{artifact}{path.suffix}",
         content_disposition_type="inline" if inline else "attachment",
         headers={"Cache-Control": "no-store"},
     )

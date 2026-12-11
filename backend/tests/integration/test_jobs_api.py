@@ -106,8 +106,25 @@ def test_submit_worker_stream_edit_download_and_cancel(
             assert submitted.status_code == 202, submitted.text
             route = f"/jobs/{submitted.json()['job_id']}"
             assert client.get(f"{route}/download").status_code == 409
+            for artifact in ("vocals", "instrumental", "lyrics", "subtitles"):
+                assert client.get(f"{route}/files/{artifact}").status_code == 409
             _drain_worker()
             assert client.get(route).json()["status"] == "done"
+            for artifact in ("vocals", "instrumental"):
+                response = client.get(f"{route}/files/{artifact}")
+                assert response.status_code == 200
+                assert response.headers["content-type"] == "audio/wav"
+                assert response.content.startswith(b"RIFF")
+                assert f"input_{artifact}.wav" in response.headers["content-disposition"]
+                preview = client.get(
+                    f"{route}/files/{artifact}?inline=true", headers={"Range": "bytes=0-31"}
+                )
+                assert preview.status_code == 206
+                assert len(preview.content) == 32
+                assert preview.headers["content-disposition"].startswith("inline")
+            assert client.get(f"{route}/files/lyrics").text == form["lyrics"]
+            assert "[Events]" in client.get(f"{route}/files/subtitles").text
+            assert client.get(f"{route}/files/state.json").status_code == 422
             events = client.get(f"{route}/events")
             assert events.headers["content-type"].startswith("text/event-stream")
             assert '"status":"done"' in events.text
