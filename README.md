@@ -1,4 +1,4 @@
-# Karaoke Forge
+# lyriSync
 
 > Generate karaoke videos with **word-by-word highlighting** for **Malayalam** and **Hindi** songs.
 > Lyrics displayed in **romanized English letters**, synced to the original Indic script.
