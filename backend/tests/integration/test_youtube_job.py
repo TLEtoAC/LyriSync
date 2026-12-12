@@ -64,6 +64,21 @@ def test_link_to_karaoke_and_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             route = f"/jobs/{identifier}"
             process_job(*dispatches[-1])
             state = client.get(route).json()
+            assert state["status"] == "review", state
+            assert client.get(f"{route}/download").status_code == 409
+            assert client.get(f"{route}/draft").json()["lyrics"] == "Hello world\n"
+            assert '"status":"review"' in client.get(f"{route}/events").text
+            assert client.post(f"{route}/draft/approve", json={"lyrics": ""}).status_code == 422
+            assert (
+                client.post(f"{route}/draft/approve", json={"lyrics": "Hello world\n"}).status_code
+                == 202
+            )
+            assert (
+                client.post(f"{route}/draft/approve", json={"lyrics": "Hello world"}).status_code
+                == 409
+            )
+            process_job(*dispatches[-1])
+            state = client.get(route).json()
             assert state["status"] == "done", state
             assert state["auto_lyrics"] is True
             assert state["progress"] == 1
@@ -88,7 +103,13 @@ def test_link_to_karaoke_and_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPa
             )
             assert uploaded.status_code == 202
             process_job(*dispatches[-1])
-            assert client.get(f"/jobs/{uploaded.json()['job_id']}").json()["status"] == "done"
+            uploaded_route = f"/jobs/{uploaded.json()['job_id']}"
+            assert client.get(uploaded_route).json()["status"] == "review"
+            assert client.post(f"{uploaded_route}/cancel").json()["status"] == "cancelled"
+            assert (
+                client.post(f"{uploaded_route}/draft/approve", json={"lyrics": "Hello"}).status_code
+                == 409
+            )
             assert len(downloads) == 1 and len(transcripts) == 2
             assert (
                 client.post(
@@ -106,6 +127,26 @@ def test_link_to_karaoke_and_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPa
                 == 422
             )
             assert client.post("/jobs", data=data | {"auto_lyrics": "false"}).status_code == 422
+
+            # A wrong-script transcript remains reviewable instead of failing.
+            mismatch = client.post("/jobs", data=data | {"lang": "ml"}).json()["job_id"]
+            process_job(*dispatches[-1])
+            mismatch_route = f"/jobs/{mismatch}"
+            assert client.get(mismatch_route).json()["status"] == "review"
+            draft = client.get(f"{mismatch_route}/draft").json()
+            assert draft["warning"] and draft["lyrics"] == "Hello world\n"
+            assert (
+                client.post(f"{mismatch_route}/draft/approve", json={"lyrics": "Hello"}).status_code
+                == 422
+            )
+            assert (
+                client.post(f"{mismatch_route}/draft/approve", json={"lyrics": "ദേവി"}).status_code
+                == 202
+            )
+            count = len(transcripts)
+            process_job(*dispatches[-1])
+            assert client.get(mismatch_route).json()["status"] == "done"
+            assert len(transcripts) == count
 
             # A download failure is terminal and visible through the API.
             def unavailable(*args, **kwargs):

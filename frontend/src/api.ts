@@ -1,5 +1,5 @@
 export type Language = 'hi' | 'ml' | 'en';
-export type JobStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
+export type JobStatus = 'pending' | 'review' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface Job {
   job_id: string;

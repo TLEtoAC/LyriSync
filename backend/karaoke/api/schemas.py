@@ -48,6 +48,7 @@ class JobRequest(BaseModel):
     edits: list[WordEdit] = Field(default_factory=list)
     source_url: str | None = None
     auto_lyrics: bool = False
+    lyrics_approved: bool = False
 
 
 class JobState(BaseModel):
@@ -66,3 +67,13 @@ class JobState(BaseModel):
 
 class JobLyrics(BaseModel):
     lines: list[RomanizedLine]
+
+
+class ApproveDraft(BaseModel):
+    lyrics: str = Field(max_length=262144)
+
+
+class DraftLyrics(BaseModel):
+    lyrics: str
+    language: Language
+    warning: str | None = None

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 from karaoke.config import Settings
 from karaoke.domain.types import Language
-from karaoke.errors import KaraokeInternalError, KaraokeUserError, LyricsError, Stage
+from karaoke.errors import KaraokeInternalError, KaraokeUserError, Stage
 from karaoke.models_registry import ensure_model
 from karaoke.stages.lyrics import parse_lyrics
 from karaoke.stages.media import extract_audio
@@ -28,7 +28,9 @@ def transcribe_hindi(media: Path, language: Language, settings: Settings) -> str
     with TemporaryDirectory(prefix="karaoke-asr-") as directory:
         normalized = Path(directory) / "audio.wav"
         extract_audio(media, normalized, settings)
-        return transcribe_vocals(normalized, language, settings)
+        draft = transcribe_vocals(normalized, language, settings)
+        parse_lyrics(draft, language)
+        return draft
 
 
 def transcribe_vocals(
@@ -71,8 +73,4 @@ def transcribe_vocals(
             "Automatic lyrics could not be extracted. Try supplying the lyrics manually.",
             stage=Stage.ASR_ASSIST,
         ) from exc
-    if not lines:
-        raise LyricsError("No lyrics were detected. Try supplying the lyrics manually.")
-    draft = "\n".join(lines) + "\n"
-    parse_lyrics(draft, language)
-    return draft
+    return "\n".join(lines) + ("\n" if lines else "")

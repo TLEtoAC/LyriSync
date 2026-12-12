@@ -44,6 +44,10 @@ _ROMANIZATION = TypeAdapter(list[RomanizedLine])
 _STAGE_COUNT = 7
 
 
+class _NeedsReview(Exception):
+    pass
+
+
 def _digest(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -138,6 +142,7 @@ def run_pipeline(
     timing_overrides: Mapping[WordKey, tuple[float, float]] | None = None,
     source_url: str | None = None,
     auto_lyrics: bool = False,
+    lyrics_approved: bool = False,
 ) -> Path:
     """Run the same seven stages for a local CLI job or queued worker."""
     settings = settings or get_settings()
@@ -179,6 +184,7 @@ def run_pipeline(
                     overrides or {},
                     timing_overrides or {},
                     auto_lyrics,
+                    lyrics_approved,
                 )
                 with control_lock(job_dir):
                     run.check_cancel()
@@ -187,6 +193,16 @@ def run_pipeline(
                 if progress_callback is not None:
                     progress_callback("done", 1)
                 return result
+            except _NeedsReview:
+                with control_lock(job_dir):
+                    run.state.update(
+                        status=JobStatus.CANCELLED.value
+                        if (job_dir / ".cancel").exists()
+                        else JobStatus.REVIEW.value,
+                        stage="review",
+                    )
+                    run.save()
+                return job_dir / "draft.txt"
             except (JobCancelledError, KeyboardInterrupt) as exc:
                 run.state.update(status=JobStatus.CANCELLED.value)
                 run.save()
@@ -216,6 +232,7 @@ def _run_stages(
     overrides: Mapping[WordKey, str],
     timing_overrides: Mapping[WordKey, tuple[float, float]],
     auto_lyrics: bool = False,
+    lyrics_approved: bool = False,
 ) -> Path:
     run.check_cancel()
     folder = run.folder
@@ -263,18 +280,21 @@ def _run_stages(
         lambda: separate_audio(audio_wav, vocals, instrumental, settings),
     )
     if auto_lyrics:
+        draft_path = folder / "draft.txt"
 
         def write_draft() -> None:
             draft = transcribe_vocals(vocals, language, settings, cancel_check=run.check_cancel)
-            with atomic_output(lyrics) as temporary:
+            with atomic_output(draft_path) as temporary:
                 temporary.write_text(draft, encoding="utf-8")
 
         run.stage(
             Stage.ASR_ASSIST,
             [separation_id, language.value, WHISPER_REVISION],
-            [lyrics],
+            [draft_path],
             write_draft,
         )
+        if not lyrics_approved:
+            raise _NeedsReview()
         lyrics_id = read_lyrics()
     parsed = load_lyrics(lyrics, language)
     alignment_id = run.stage(

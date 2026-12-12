@@ -8,6 +8,15 @@ Format: `[Phase N | Date] Agent — Change description (why → DECISIONS.md ref
 
 ---
 
+## [Web update | 2026-12-12] — Review extracted lyrics
+
+- Automatic transcription now pauses for user review before alignment/rendering.
+- Save empty and wrong-script drafts so users can correct them, approve, or reject.
+- Approval validates source-language lyrics and reuses existing media, stems, and
+  transcription; rejection cancels the job. Review state survives page reloads.
+- Added regression coverage for review, approval, rejection, duplicate approval,
+  and Malayalam corrections after a wrong-script transcription.
+
 ## [Web update | 2026-12-11] — YouTube and automatic lyrics
 
 - Added a YouTube-link source with queued yt-dlp downloads, canonical URL validation,

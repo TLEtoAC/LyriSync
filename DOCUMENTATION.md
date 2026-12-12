@@ -59,6 +59,8 @@ Use `KARAOKE_API_URL` to change the proxy target.
 | `PATCH /jobs/{id}/lyrics` | Updates a finished job with `{"words":[{"line_index":0,"word_index":1,"text":"hello"}]}`. Send both `start` and `end` (seconds) to edit timing. The worker rerenders the current job. |
 | `GET /jobs/{id}/download` | Completed MP4 with byte ranges. Append `?inline=true` for preview. |
 | `GET /jobs/{id}/files/{artifact}` | Completed `vocals`, `instrumental`, `lyrics`, or `subtitles`. Audio supports ranges and `?inline=true`. |
+| `GET /jobs/{id}/draft` | Draft text, selected language, and any script warning for a job awaiting review. |
+| `POST /jobs/{id}/draft/approve` | JSON `{"lyrics":"corrected text"}` validates and approves the draft, then queues alignment/rendering. Use the cancel endpoint to reject. |
 | `GET /health` | API liveness. |
 
 Redis tracks dispatch. The filesystem tracks inputs, job state, and outputs.
@@ -73,7 +75,10 @@ management. `KARAOKE_JOB_TTL_SECONDS` limits Redis result retention.
 In the website, paste a YouTube video link, select the song language, and keep
 **Extract lyrics automatically** selected. The worker downloads the audio with
 yt-dlp, separates vocals, transcribes them with multilingual Whisper medium,
-aligns the words, and renders the karaoke video. Malayalam/Hindi lyrics appear
+saves the extracted draft, and pauses for review. Edit the text and approve it
+to align the words and render the video, or reject it to cancel the job. Empty or
+wrong-script drafts stay available for correction; approval requires valid lyrics
+in the selected song language. Malayalam/Hindi lyrics appear
 in English letters, not an English translation. The text download retains the
 original-language transcript. Automatic lyrics also work with uploaded files.
 

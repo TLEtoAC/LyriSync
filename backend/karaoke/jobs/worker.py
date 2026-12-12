@@ -45,6 +45,7 @@ def process_job(job_id: str, dispatch_id: str) -> None:
             guide_vocal=request.guide_vocal,
             source_url=request.source_url,
             auto_lyrics=request.auto_lyrics,
+            lyrics_approved=request.lyrics_approved,
             overrides=text_edits,
             timing_overrides=timing_edits,
         )

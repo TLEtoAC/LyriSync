@@ -154,6 +154,9 @@ export function App() {
   const [guide, setGuide] = useState(0);
   const [jobId, setJobId] = useState(previousJob);
   const [job, setJob] = useState<Job | null>(null);
+  const [draftText, setDraftText] = useState('');
+  const [draftWarning, setDraftWarning] = useState('');
+  const [draftLoaded, setDraftLoaded] = useState(false);
   const [review, setReview] = useState<LyricsLine[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -165,6 +168,7 @@ export function App() {
   const video = useRef<HTMLVideoElement>(null);
   const active = isActive(job);
   const done = job?.status === 'done';
+  const needsReview = job?.status === 'review';
   const endpoint = jobId ? jobPath(jobId) : null;
 
   useEffect(() => {
@@ -218,6 +222,28 @@ export function App() {
     });
     return () => controller.abort();
   }, [endpoint, done]);
+
+  useEffect(() => {
+    if (!endpoint || !needsReview) { setDraftLoaded(false); return; }
+    const controller = new AbortController();
+    request<{ lyrics: string; warning: string | null }>(`${endpoint}/draft`, { signal: controller.signal })
+      .then((draft) => { if (!controller.signal.aborted) { setDraftText(draft.lyrics); setDraftWarning(draft.warning ?? ''); setDraftLoaded(true); } })
+      .catch((failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure)); });
+    return () => controller.abort();
+  }, [endpoint, needsReview]);
+
+  async function approveDraft() {
+    if (!endpoint) return;
+    setBusy(true);
+    setError('');
+    try {
+      setJob(await request<Job>(`${endpoint}/draft/approve`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lyrics: draftText }),
+      }));
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -374,7 +400,7 @@ export function App() {
               <input type="checkbox" checked={autoLyrics} disabled={active || busy} onChange={(event) => setAutoLyrics(event.target.checked)} />
               <span><strong>Extract lyrics automatically</strong><small>Listen to the vocals and create lyrics in English letters.</small></span>
             </label>
-            {autoLyrics ? <p className="transcription-note">Singing can be tricky to transcribe. You can review and correct the words after processing.</p> : <>
+            {autoLyrics ? <p className="transcription-note">Singing can be tricky to transcribe. You’ll review and approve the words before we create your video.</p> : <>
             <label className="field-label" htmlFor="lyrics">Your lyrics</label>
             <textarea id="lyrics" value={lyrics} disabled={active || busy} rows={5}
               placeholder={language === 'ml' ? 'Paste Malayalam lyrics (മലയാളം)' : language === 'hi' ? 'Paste Hindi lyrics (हिन्दी)' : 'Paste English lyrics'}
@@ -401,8 +427,23 @@ export function App() {
             <p className="form-note">Vocals, instrumental, lyrics and a karaoke video.</p>
           </form>
           <section className="panel preview">
-            <div className="section-heading"><h2><span className="step-number">02</span> Your studio</h2><span className={`status-badge${done ? ' complete' : ''}`}><span />{done ? 'Ready to play' : active ? 'Processing' : 'Ready when you are'}</span></div>
-            {done && endpoint ? (
+            <div className="section-heading"><h2><span className="step-number">02</span> Your studio</h2><span className={`status-badge${done ? ' complete' : ''}`}><span />{done ? 'Ready to play' : needsReview ? 'Review lyrics' : active ? 'Processing' : 'Ready when you are'}</span></div>
+            {needsReview ? (
+              <div className="draft-review">
+                <h3>Check the lyrics before we continue</h3>
+                <p>Correct any missed or misheard words, one line at a time. Use the original song script: Malayalam for Malayalam, Devanagari for Hindi, or English for English. The final video displays English letters.</p>
+                {draftWarning && <p className="error" role="status">The extracted draft needs correction: {draftWarning}</p>}
+                <label className="field-label" htmlFor="draft-lyrics">Extracted lyrics</label>
+                <textarea id="draft-lyrics" rows={12} value={draftText} disabled={busy || !draftLoaded}
+                  placeholder={draftLoaded ? 'No words were detected. Paste or type the lyrics here.' : 'Loading extracted lyrics…'}
+                  onChange={(event) => setDraftText(event.target.value)} />
+                <div className="editor-actions">
+                  <button className="ghost" type="button" disabled={busy} onClick={cancel}>Reject lyrics and cancel</button>
+                  <button className="primary" type="button" disabled={busy || !draftLoaded || !draftText.trim()} onClick={approveDraft}>Approve and create karaoke</button>
+                </div>
+                <p>Your audio tracks are saved. Approval continues with alignment and rendering.</p>
+              </div>
+            ) : done && endpoint ? (
               <>
                 <div className="result-heading"><CircleCheck size={18} /><span>{trackName}</span></div>
                 <div className="stem-list">

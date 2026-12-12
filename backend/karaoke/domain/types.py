@@ -82,6 +82,7 @@ class JobStatus(str, Enum):
 
     PENDING = "pending"  # Enqueued in RQ, not yet started.
     RUNNING = "running"  # Worker has picked it up; at least one stage active.
+    REVIEW = "review"
     DONE = "done"  # All stages completed; output file is ready.
     FAILED = "failed"  # An unrecoverable error occurred; see state.json.
     CANCELLED = "cancelled"  # User requested cancellation; worker cleaned up.

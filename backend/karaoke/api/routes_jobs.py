@@ -16,9 +16,18 @@ from filelock import FileLock, Timeout
 from pydantic import TypeAdapter
 from redis.exceptions import RedisError
 
-from karaoke.api.schemas import EditLyricsRequest, JobLyrics, JobRequest, JobState, WordEdit
+from karaoke.api.schemas import (
+    ApproveDraft,
+    DraftLyrics,
+    EditLyricsRequest,
+    JobLyrics,
+    JobRequest,
+    JobState,
+    WordEdit,
+)
 from karaoke.config import get_settings
 from karaoke.domain.types import AlignedLine, JobStatus, Language
+from karaoke.errors import LyricsError
 from karaoke.jobs.queue import enqueue_job
 from karaoke.jobs.store import (
     atomic_output,
@@ -142,7 +151,7 @@ async def events(job_id: UUID, request: Request) -> StreamingResponse:
             if payload != prior:
                 yield f"data: {payload}\n\n"
                 prior = payload
-            if current.status in _TERMINAL or await request.is_disconnected():
+            if current.status in _TERMINAL | {JobStatus.REVIEW} or await request.is_disconnected():
                 return
             await asyncio.sleep(0.5)
             current = status(job_id)
@@ -277,3 +286,52 @@ def download_artifact(
         content_disposition_type="inline" if inline else "attachment",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@router.get("/{job_id}/draft")
+def get_draft(job_id: UUID) -> DraftLyrics:
+    state = status(job_id)
+    if state.status is not JobStatus.REVIEW:
+        raise HTTPException(409, "This job is not awaiting lyric review.")
+    folder = job_path(job_id)
+    request = JobRequest.model_validate_json((folder / "request.json").read_bytes())
+    draft = (folder / "draft.txt").read_text(encoding="utf-8")
+    warning = None
+    try:
+        parse_lyrics(draft, request.language)
+    except LyricsError as exc:
+        warning = str(exc)
+    return DraftLyrics(lyrics=draft, language=request.language, warning=warning)
+
+
+@router.post("/{job_id}/draft/approve", status_code=202)
+def approve_draft(job_id: UUID, edit: ApproveDraft) -> JobState:
+    folder = job_path(job_id)
+    status(job_id)
+    with control_lock(folder):
+        try:
+            with FileLock(str(folder / ".run.lock"), timeout=0):
+                state = read_state(job_id)
+                if state["status"] != JobStatus.REVIEW.value:
+                    raise HTTPException(409, "This job is not awaiting lyric review.")
+                request_path = folder / "request.json"
+                request = JobRequest.model_validate_json(request_path.read_bytes())
+                parse_lyrics(edit.lyrics, request.language)
+                before = dict(state)
+                with atomic_output(folder / "lyrics.txt") as temporary:
+                    temporary.write_text(edit.lyrics, encoding="utf-8")
+                write_json(
+                    request_path,
+                    request.model_copy(update={"lyrics_approved": True}).model_dump(mode="json"),
+                )
+                try:
+                    _queue(job_id, state)
+                except HTTPException:
+                    write_json(request_path, request.model_dump(mode="json"))
+                    write_state(job_id, before)
+                    raise
+        except Timeout as exc:
+            raise HTTPException(
+                409, "The worker is finishing the draft. Try again shortly."
+            ) from exc
+    return JobState.model_validate(state)

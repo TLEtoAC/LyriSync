@@ -191,3 +191,8 @@ footer { border-top: 1px solid var(--border); margin-top: 44px; padding: 22px 0 
 .auto-lyrics strong { font-weight: 550; font-size: 12px; }
 .auto-lyrics small, .transcription-note { font-size: 11px; color: #758078; line-height: 1.6; }
 .transcription-note { margin: 10px 0 16px; }
+
+.draft-review h3 { font-size: 17px; margin-bottom: 12px; }
+.draft-review > p { font-size: 12px; line-height: 1.7; margin-bottom: 18px; color: var(--muted); }
+.draft-review .editor-actions { margin-bottom: 16px; }
+.draft-review .error { color: #9b433c; }

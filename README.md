@@ -47,7 +47,8 @@ and `karaoke worker` in separate terminals with the backend environment activate
 From `frontend/`, run `npm ci` and `npm run dev`. Open the URL printed by Vite.
 The UI accepts a YouTube video link or an uploaded audio/video file. Select the
 song language (Malayalam, Hindi, or English) and leave **Extract lyrics automatically**
-enabled to generate a karaoke video without supplying lyrics. To use your own
+enabled to extract a draft without supplying lyrics. Review and edit the draft,
+then approve it to render the karaoke video, or reject it to cancel the job. To use your own
 lyrics, turn it off and paste or upload a UTF-8 text file.
 
 Install `pip install -e '.[cpu,asr]'` and Node.js 22+ for this flow. yt-dlp downloads
