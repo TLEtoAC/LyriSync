@@ -42,6 +42,23 @@ the command with `--resume JOB_ID` using the ID printed by the CLI. Use
 
 ## Run the web interface locally
 
+After installing the backend dependencies and running `npm ci` in `frontend/`,
+start the entire app from the repository root:
+
+```bash
+bash start.sh
+```
+
+The launcher starts Redis if the default local instance is unavailable, then
+starts the API, worker, and frontend. Open `http://127.0.0.1:5173`. Press Ctrl+C
+to stop the services it started; an existing Redis service stays running.
+Logs are saved under `.local/logs/`. Stop previously started API/frontend servers
+first, or choose alternate ports with
+`LYRISYNC_API_PORT=8001 LYRISYNC_WEB_PORT=5174 bash start.sh`.
+Use `bash start.sh --check` to validate setup without starting services.
+
+To start each service separately:
+
 Run Redis on the configured address, then start `karaoke serve --host 127.0.0.1`
 and `karaoke worker` in separate terminals with the backend environment activated.
 From `frontend/`, run `npm ci` and `npm run dev`. Open the URL printed by Vite.
